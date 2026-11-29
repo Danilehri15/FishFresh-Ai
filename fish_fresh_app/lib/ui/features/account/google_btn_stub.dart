@@ -34,13 +34,17 @@ Widget buildGoogleButton({
               children: [
                 const GoogleLogo(size: 22),
                 const SizedBox(width: 12),
-                Text(
-                  isLogin ? 'Continue with Google' : 'Sign up with Google',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF3C4043),
-                    letterSpacing: 0.2,
+                Flexible(
+                  child: Text(
+                    isLogin ? 'Continue with Google' : 'Sign up with Google',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF3C4043),
+                      letterSpacing: 0.2,
+                    ),
                   ),
                 ),
               ],

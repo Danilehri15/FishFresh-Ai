@@ -89,15 +89,9 @@ class CatalogView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        s['name']!,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
-                      ),
-                      // Removed price badge
-                    ],
+                  Text(
+                    s['name']!,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
                   ),
                   Text(
                     '${s['urdu']} • ${s['scientific']}',

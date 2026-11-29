@@ -37,9 +37,12 @@ class _MarketViewState extends State<MarketView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Daily Market Rates',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                const Expanded(
+                  child: Text(
+                    'Daily Market Rates',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                  ),
                 ),
                 DropdownButton<String>(
                   value: _selectedCity,
