@@ -106,6 +106,13 @@ class AdminApiService {
     await _saveSession(res);
   }
 
+  /// Creates the admin account only — the admin must log in afterwards.
+  /// Returns the server's confirmation message.
+  Future<String> signUpWithGoogle(String idToken) async {
+    final res = await _post('/api/admin/google/signup', {'id_token': idToken});
+    return '${res['message'] ?? 'Admin account created. Please log in.'}';
+  }
+
   Future<void> loginWithGoogle(String idToken) async {
     final res = await _post('/api/admin/google', {'id_token': idToken});
     await _saveSession(res);

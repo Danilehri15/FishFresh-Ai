@@ -10,6 +10,7 @@ import hmac
 import os
 import secrets
 import time
+from datetime import datetime, timezone
 from typing import Callable, Optional
 
 from fastapi import APIRouter, Header, HTTPException
@@ -85,15 +86,14 @@ def build_admin_router(cloud_db, verify_google_id_token: Callable[[str], dict]) 
             raise HTTPException(status_code=401, detail="Admin access has been removed for this account.")
         return email
 
-    def check_allowed(email: str, via_google: bool = False):
-        if via_google and open_signup():
-            return
-        allowed = admin_emails()
-        if not allowed:
-            raise HTTPException(status_code=403,
-                                detail="No admins configured. Set ADMIN_EMAILS on the server.")
-        if email.lower() not in allowed:
-            raise HTTPException(status_code=403, detail="This account is not an admin.")
+    def is_registered_admin(email: str) -> bool:
+        """Listed in ADMIN_EMAILS, or signed up through the admin portal (while open sign-up is on)."""
+        if email in admin_emails():
+            return True
+        if not open_signup():
+            return False
+        user = cloud_db.db.users.find_one({"email": email}, {"is_admin": 1})
+        return bool(user and user.get("is_admin"))
 
     def session(email: str, name: str):
         return {"success": True, "token": make_admin_token(email), "email": email.lower(),
@@ -103,24 +103,52 @@ def build_admin_router(cloud_db, verify_google_id_token: Callable[[str], dict]) 
 
     @router.post("/login")
     def admin_login(payload: AdminLoginRequest):
-        check_allowed(payload.email)
-        res = cloud_db.login_user(payload.email, payload.password)
+        require_db()
+        email = payload.email.strip().lower()
+        if not is_registered_admin(email):
+            raise HTTPException(status_code=403, detail="This account is not an admin.")
+        res = cloud_db.login_user(email, payload.password)
         if not res.get("success"):
             raise HTTPException(status_code=401, detail=res.get("error", "Invalid email or password"))
-        return session(payload.email, res.get("name", "Admin"))
+        return session(email, res.get("name", "Admin"))
 
-    @router.post("/google")
-    def admin_google(payload: AdminGoogleRequest):
+    @router.post("/google/signup")
+    def admin_google_signup(payload: AdminGoogleRequest):
+        """Create an admin account. Does NOT log in: the admin must then use Login."""
+        require_db()
         claims = verify_google_id_token(payload.id_token)
         email = claims["email"].lower()
-        check_allowed(email, via_google=True)
-        # Creates the admin's account on first Google sign-in (Google sign-up for admins).
+        if not open_signup() and email not in admin_emails():
+            raise HTTPException(status_code=403, detail="Admin sign-up is closed.")
+        if is_registered_admin(email):
+            existing = cloud_db.db.users.find_one({"email": email}, {"is_admin": 1})
+            if existing and existing.get("is_admin"):
+                raise HTTPException(status_code=409,
+                                    detail="An admin account already exists for this email. Please log in.")
+        res = cloud_db.google_login_or_register(
+            email=email, name=claims.get("name") or email.split("@")[0],
+            google_id=claims.get("sub"), photo_url=claims.get("picture"))
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Google sign-up failed"))
+        cloud_db.db.users.update_one({"email": email},
+                                     {"$set": {"is_admin": True, "admin_since": datetime.now(timezone.utc)}})
+        return {"success": True, "email": email,
+                "message": "Admin account created. Please log in to continue."}
+
+    @router.post("/google")
+    def admin_google_login(payload: AdminGoogleRequest):
+        """Log in an existing admin. Accounts that have not signed up are refused."""
+        require_db()
+        claims = verify_google_id_token(payload.id_token)
+        email = claims["email"].lower()
+        if not is_registered_admin(email):
+            raise HTTPException(status_code=403,
+                                detail="No admin account for this Google account. Please sign up first.")
         res = cloud_db.google_login_or_register(
             email=email, name=claims.get("name") or email.split("@")[0],
             google_id=claims.get("sub"), photo_url=claims.get("picture"))
         if not res.get("success"):
             raise HTTPException(status_code=401, detail=res.get("error", "Google sign-in failed"))
-        cloud_db.db.users.update_one({"email": email}, {"$set": {"is_admin": True}})
         return session(email, res.get("name", "Admin"))
 
     @router.get("/me")
