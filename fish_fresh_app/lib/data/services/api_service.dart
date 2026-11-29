@@ -54,7 +54,7 @@ class ApiService {
         return ScanResponse.fromJson(json);
       } else if (streamedResponse.statusCode == 429) {
         throw Exception(
-          'Daily free scan limit reached (20 scans/day). Resets at 12 AM.',
+          'Daily free scan limit reached. Upgrade to Premium or try again tomorrow.',
         );
       } else {
         throw Exception(

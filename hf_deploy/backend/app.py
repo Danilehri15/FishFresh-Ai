@@ -148,7 +148,7 @@ async def predict_fish_image(
         if not can_scan:
             raise HTTPException(
                 status_code=429,
-                detail="Daily free scan limit reached (200 scans/day). Please upgrade to Premium Access for unlimited scans."
+                detail="Daily free scan limit reached. Please upgrade to Premium Access for unlimited scans."
             )
 
         image_bytes = await file.read()

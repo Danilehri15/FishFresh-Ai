@@ -117,9 +117,9 @@ class HomeView extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            isPremium
+                            isPremium || scansRemaining == 'UNLIMITED'
                                 ? 'Unlimited Daily AI Scans Active'
-                                : '$scansRemaining of 20 Free Scans Remaining Today',
+                                : '$scansRemaining of ${sub?.dailyLimit ?? 20} Free Scans Remaining Today',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.85),
                               fontSize: 12,
