@@ -158,7 +158,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Text(
-                      'Authorised administrators only',
+                      'Sign in or sign up with Google to manage Fish Fresh',
                       style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
                     ),
                     const SizedBox(height: 22),

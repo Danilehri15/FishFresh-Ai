@@ -75,7 +75,7 @@ class ChartPoint {
 class AdminStats {
   final int totalUsers, premiumUsers, freeUsers, googleUsers, emailUsers, disabledUsers;
   final int newUsers7d, activeUsers7d;
-  final int totalRevenuePkr, revenueThisMonthPkr, projectedMonthlyRevenuePkr, totalPayments;
+  final int totalRevenuePkr, revenueThisMonthPkr, totalPayments;
   final int totalScans, scansToday, scans7d, freshScans, spoiledScans;
   final List<ChartPoint> topSpecies;
   final List<ChartPoint> signupsLast14Days;
@@ -93,7 +93,6 @@ class AdminStats {
         activeUsers7d = _int(j['active_users_7d']),
         totalRevenuePkr = _int(j['total_revenue_pkr']),
         revenueThisMonthPkr = _int(j['revenue_this_month_pkr']),
-        projectedMonthlyRevenuePkr = _int(j['projected_monthly_revenue_pkr']),
         totalPayments = _int(j['total_payments']),
         totalScans = _int(j['total_scans']),
         scansToday = _int(j['scans_today']),

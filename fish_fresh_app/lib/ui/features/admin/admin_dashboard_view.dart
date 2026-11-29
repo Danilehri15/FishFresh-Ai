@@ -171,11 +171,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           value: formatPkr(s.revenueThisMonthPkr),
           icon: Icons.calendar_month),
       StatTile(
-          label: 'Expected monthly revenue',
-          value: formatPkr(s.projectedMonthlyRevenuePkr),
-          icon: Icons.trending_up,
-          sub: 'active Premium × Rs. 999'),
-      StatTile(
           label: 'Active users (7 days)',
           value: '${s.activeUsers7d}',
           icon: Icons.bolt,

@@ -371,7 +371,7 @@ class CloudDBService:
             "scan_count": scan_counts.get(uid, 0),
             "total_paid_pkr": paid.get(uid, 0),
             "disabled": bool(u.get("disabled")),
-            "is_admin": email in admin_emails,
+            "is_admin": email in admin_emails or bool(u.get("is_admin")),
         }
 
     def _scan_counts(self) -> Dict[str, int]:
@@ -496,7 +496,6 @@ class CloudDBService:
             "active_users_7d": sum(1 for u in users if parse(u["last_login"]) >= week_ago),
             "total_revenue_pkr": total_revenue,
             "revenue_this_month_pkr": revenue_month,
-            "projected_monthly_revenue_pkr": len(premium) * PREMIUM_PRICE_PKR,
             "total_payments": len(payments),
             "total_scans": self.db.scans.count_documents({}),
             "scans_today": self.db.scans.count_documents({"timestamp": {"$gte": today}}),
