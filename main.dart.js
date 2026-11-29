@@ -9216,23 +9216,26 @@ _.Q=i
 _.as=j
 _.at=k},
 a7k:function a7k(){},
-b7S(a){var s,r,q,p="plan_expires_at"
+b7S(a){var s,r,q,p,o="plan_expires_at"
 a.h(0,"user_id")
 a.h(0,"tier")
 s=a.h(0,"is_premium")
 if(s==null)s=!1
-a.h(0,"daily_limit")
+r=a.h(0,"daily_limit")
+if(r==null)r=5
 a.h(0,"scans_used_today")
-r=a.h(0,"scans_remaining_today")
-if(r==null)r=20
-q=t.kc.a(a.h(0,"features"))
-if(q!=null){q=J.fS(q,new A.auA(),t.N)
-A.Y(q,q.$ti.i("ao.E"))}if(typeof a.h(0,p)=="string"){q=A.aM6(a.h(0,p))
-if(q!=null)q.PK()}q=A.jy(a.h(0,"days_remaining"))
-return new A.yR(s,r,q==null?null:B.e.cI(q))},
-yR:function yR(a,b,c){this.c=a
-this.f=b
-this.x=c},
+q=a.h(0,"scans_remaining_today")
+if(q==null)q=20
+p=t.kc.a(a.h(0,"features"))
+if(p!=null){p=J.fS(p,new A.auA(),t.N)
+A.Y(p,p.$ti.i("ao.E"))}if(typeof a.h(0,o)=="string"){p=A.aM6(a.h(0,o))
+if(p!=null)p.PK()}p=A.jy(a.h(0,"days_remaining"))
+return new A.yR(s,r,q,p==null?null:B.e.cI(p))},
+yR:function yR(a,b,c,d){var _=this
+_.c=a
+_.d=b
+_.f=c
+_.x=d},
 auA:function auA(){},
 ks:function ks(a,b,c,d,e,f){var _=this
 _.a=a
@@ -51229,7 +51232,7 @@ if(l.b===200){j=B.af.hN(k,null)
 i=A.aNj(j)
 q=i
 s=1
-break}else if(l.b===429){i=A.cQ("Daily free scan limit reached (20 scans/day). Resets at 12 AM.")
+break}else if(l.b===429){i=A.cQ("Daily free scan limit reached. Upgrade to Premium or try again tomorrow.")
 throw A.h(i)}else{i=A.cQ("Server returned error: "+l.b)
 throw A.h(i)}p=2
 s=6
@@ -51326,7 +51329,7 @@ if(m.b===200){l=m
 l=A.b7S(B.af.hN(A.iK(A.iI(l.e)).dB(l.w),null))
 q=l
 s=1
-break}q=new A.yR(!1,20,null)
+break}q=new A.yR(!1,5,20,null)
 s=1
 break
 p=2
@@ -51334,7 +51337,7 @@ s=6
 break
 case 4:p=3
 j=o.pop()
-q=new A.yR(!1,20,null)
+q=new A.yR(!1,5,20,null)
 s=1
 break
 s=6
@@ -53160,42 +53163,44 @@ case 1:return A.z(q,r)}})
 return A.A($async$$0,r)},
 $S:11}
 A.Ra.prototype={
-G(a){var s,r,q,p,o,n,m,l,k,j,i=null,h=A.tv(a,!0,t.zy),g=h.r,f=g==null,e=f?i:g.f
-if(e==null)e=20
-f=f?i:g.c
-s=f===!0
-f=A.bA(B.Pj,B.q,B.m,B.an,0)
-r=t.p
-f=A.iP(A.b([A.ma(i,i,i,B.j5,i,i,new A.aeQ(h),i,i,i,"Refresh Status")],r),i,i,i,f)
-q=A.b([],r)
-if(h.y.length!==0&&h.z.length!==0)B.c.L(q,A.b([A.a0("Welcome back, "+h.z.split(" ")[0]+"!",i,i,i,i,B.DM,i,i),B.bp],r))
-else B.c.L(q,A.b([B.a48,B.bp],r))
-p=t.t_
-p=s?A.b([B.fx,B.IT],p):A.b([B.aC,B.U],p)
-o=A.bX(16)
-n=t.V
-m=A.b([new A.bn(0,B.P,(s?B.fx:B.U).cO(0.3),B.dZ,10)],n)
-l=B.k.cO(0.2)
-l=A.vO(l,A.dR(s?B.r7:B.r_,B.k,i,i),i,i)
-k=A.a0(s?"Premium Plan (Unlimited)":"Free Tier Plan",i,i,i,i,B.a1H,i,i)
-j=s?"Unlimited Daily AI Scans Active":A.j(e)+" of 20 Free Scans Remaining Today"
-q.push(A.cF(i,A.bA(A.b([l,B.jV,A.cR(A.bG(A.b([k,B.jX,A.a0(j,i,i,i,i,A.be(i,i,B.k.cO(0.85),i,i,i,i,i,i,i,i,12,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i)],r),B.a4,B.m,B.o),1,i)],r),B.q,B.m,B.o,0),B.p,i,i,new A.c_(i,i,i,o,m,new A.jQ(B.cj,B.hW,B.dm,p,i,i),B.ae),i,i,i,B.KE,i,i,i))
-q.push(B.hD)
-p=t.j9
-q.push(A.bA(A.b([A.cR(this.T8("AI Species","8",B.ms,B.U),1,i),B.nS,A.cR(this.T8("Your Scans",""+A.j3(h.e,p).length,B.r5,B.aC),1,i)],r),B.q,B.m,B.o,0))
-q.push(B.Zm)
-n=A.b([new A.bn(8,B.P,B.U.cO(0.5),B.i,25)],n)
-n=A.cF(i,A.bG(B.Qx,B.q,B.eL,B.o),B.p,i,i,new A.c_(i,i,i,i,n,B.Oo,B.c3),i,280,i,i,i,i,280)
-o=new A.vp(n,i,new A.aeR(),i,!0,B.F,i,i,i,i,B.F,B.F,i)
+G(a){var s,r,q,p,o,n,m,l,k,j,i,h=null,g=A.tv(a,!0,t.zy),f=g.r,e=f==null,d=e?h:f.f
+if(d==null)d=20
+s=e?h:f.c
+r=s===!0
+s=A.bA(B.Pj,B.q,B.m,B.an,0)
+q=t.p
+s=A.iP(A.b([A.ma(h,h,h,B.j5,h,h,new A.aeQ(g),h,h,h,"Refresh Status")],q),h,h,h,s)
+p=A.b([],q)
+if(g.y.length!==0&&g.z.length!==0)B.c.L(p,A.b([A.a0("Welcome back, "+g.z.split(" ")[0]+"!",h,h,h,h,B.DM,h,h),B.bp],q))
+else B.c.L(p,A.b([B.a48,B.bp],q))
+o=t.t_
+o=r?A.b([B.fx,B.IT],o):A.b([B.aC,B.U],o)
+n=A.bX(16)
+m=t.V
+l=A.b([new A.bn(0,B.P,(r?B.fx:B.U).cO(0.3),B.dZ,10)],m)
+k=B.k.cO(0.2)
+k=A.vO(k,A.dR(r?B.r7:B.r_,B.k,h,h),h,h)
+j=A.a0(r?"Premium Plan (Unlimited)":"Free Tier Plan",h,h,h,h,B.a1H,h,h)
+if(r||J.d(d,"UNLIMITED"))e="Unlimited Daily AI Scans Active"
+else{i=A.j(d)
+e=e?h:f.d
+e=i+" of "+A.j(e==null?20:e)+" Free Scans Remaining Today"}p.push(A.cF(h,A.bA(A.b([k,B.jV,A.cR(A.bG(A.b([j,B.jX,A.a0(e,h,h,h,h,A.be(h,h,B.k.cO(0.85),h,h,h,h,h,h,h,h,12,h,h,h,h,h,!0,h,h,h,h,h,h,h,h),h,h)],q),B.a4,B.m,B.o),1,h)],q),B.q,B.m,B.o,0),B.p,h,h,new A.c_(h,h,h,n,l,new A.jQ(B.cj,B.hW,B.dm,o,h,h),B.ae),h,h,h,B.KE,h,h,h))
+p.push(B.hD)
+o=t.j9
+p.push(A.bA(A.b([A.cR(this.T8("AI Species","8",B.ms,B.U),1,h),B.nS,A.cR(this.T8("Your Scans",""+A.j3(g.e,o).length,B.r5,B.aC),1,h)],q),B.q,B.m,B.o,0))
+p.push(B.Zm)
+m=A.b([new A.bn(8,B.P,B.U.cO(0.5),B.i,25)],m)
+m=A.cF(h,A.bG(B.Qx,B.q,B.eL,B.o),B.p,h,h,new A.c_(h,h,h,h,m,B.Oo,B.c3),h,280,h,h,h,h,280)
+e=new A.vp(m,h,new A.aeR(),h,!0,B.F,h,h,h,h,B.F,B.F,h)
 A.aY6(!0,"Animate.onPlay is not called when Animate.autoPlay=false")
 A.aY6(!0,"Animate.onInit is not called when used with Animate.controller")
-o.as=A.b([],t.Ft)
+e.as=A.b([],t.Ft)
 n=A.er(12e5,0)
-q.push(A.e7(A.wB(i,o.a0k(new A.UT(i,!0,i,n,B.iz,B.UB,B.UQ)).a0k(new A.Vr(B.IP,i,i,i,i,i,i,i,A.er(25e5,0),i,0,1)),B.a5,!1,i,i,i,i,i,i,i,i,i,i,i,i,i,i,new A.aeS(a),i,i,i,i,i,i),i,i))
-q.push(B.Zl)
-if(A.j3(h.e,p).length!==0){o=A.bA(A.b([B.a4a,A.a0(""+A.j3(h.e,p).length+" recorded",i,i,i,i,B.DL,i,i)],r),B.q,B.bY,B.o,0)
-p=A.j3(h.e,p)
-B.c.L(q,A.b([o,B.bK,A.Sf(i,new A.aeT(h),A.hn(p,0,A.nM(3,"count",t.S),A.a3(p).c).gF(0),i,B.n6,B.W,!0)],r))}return A.ix(f,i,A.U4(A.mV(A.bG(q,B.a4,B.m,B.o),i,B.a5,B.bF,B.hX,B.W),new A.aeU(h)),i,i)},
+p.push(A.e7(A.wB(h,e.a0k(new A.UT(h,!0,h,n,B.iz,B.UB,B.UQ)).a0k(new A.Vr(B.IP,h,h,h,h,h,h,h,A.er(25e5,0),h,0,1)),B.a5,!1,h,h,h,h,h,h,h,h,h,h,h,h,h,h,new A.aeS(a),h,h,h,h,h,h),h,h))
+p.push(B.Zl)
+if(A.j3(g.e,o).length!==0){e=A.bA(A.b([B.a4a,A.a0(""+A.j3(g.e,o).length+" recorded",h,h,h,h,B.DL,h,h)],q),B.q,B.bY,B.o,0)
+o=A.j3(g.e,o)
+B.c.L(p,A.b([e,B.bK,A.Sf(h,new A.aeT(g),A.hn(o,0,A.nM(3,"count",t.S),A.a3(o).c).gF(0),h,B.n6,B.W,!0)],q))}return A.ix(s,h,A.U4(A.mV(A.bG(p,B.a4,B.m,B.o),h,B.a5,B.bF,B.hX,B.W),new A.aeU(g)),h,h)},
 T8(a,b,c,d){var s=null,r=A.bX(16),q=A.b([new A.bn(0,B.P,B.dW.cO(0.1),B.dZ,10)],t.V)
 return A.cF(s,A.bG(A.b([A.dR(c,d,s,28),B.bK,A.a0(b,s,s,s,s,A.be(s,s,B.aC,s,s,s,s,s,s,s,s,18,s,s,B.H,s,s,!0,s,s,s,s,s,s,s,s),s,s),B.cg,A.a0(a,s,s,s,s,B.DQ,B.d_,s)],t.p),B.q,B.m,B.o),B.p,s,s,new A.c_(B.k,s,s,r,q,s,B.ae),s,s,s,B.KU,s,s,s)}}
 A.aeQ.prototype={
