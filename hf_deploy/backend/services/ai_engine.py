@@ -222,8 +222,7 @@ class AIEngine:
             "storage_guidance": guidance,
         }
 
-    def predict(self, image_bytes: bytes, filename: str = "upload.jpg",
-                skip_gatekeeper: bool = False) -> Dict[str, Any]:
+    def predict(self, image_bytes: bytes, filename: str = "upload.jpg") -> Dict[str, Any]:
         if self.species_model is None or self.freshness_model is None:
             raise RuntimeError("Models not loaded properly.")
 
@@ -232,9 +231,7 @@ class AIEngine:
             batch = np.expand_dims(np.array(rgb, dtype=np.float32), axis=0)
 
         # 1. Gatekeeper Check
-        # (skipped when the AI verifier is already confident the photo shows a fish)
-        is_non_fish, detected_name, obj_conf = (False, None, 0.0) if skip_gatekeeper \
-            else self.check_gatekeeper(batch)
+        is_non_fish, detected_name, obj_conf = self.check_gatekeeper(batch)
         if is_non_fish:
             return {
                 "image_file": filename,

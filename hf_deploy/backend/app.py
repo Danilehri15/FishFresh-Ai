@@ -20,8 +20,6 @@ from backend.services.subscription_service import SubscriptionService
 from backend.services.storage_advisor import StorageAdvisor
 from backend.services.market_recommendation_service import MarketRecommendationService
 from backend.services.cloud_db_service import CloudDBService
-from backend.services.ai_verifier import AIVerifier
-from concurrent.futures import ThreadPoolExecutor
 
 app = FastAPI(
     title="Fish Fresh AI Backend",
@@ -45,8 +43,6 @@ chatbot_service = ChatbotService()
 subscription_service = SubscriptionService()
 market_rec_service = MarketRecommendationService()
 cloud_db = CloudDBService()
-ai_verifier = AIVerifier(SPECIES_METADATA_MAP)
-_ai_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai_verify")
 
 # Request Models
 
@@ -155,30 +151,8 @@ async def predict_fish_image(
         if len(image_bytes) == 0:
             raise HTTPException(status_code=400, detail="Empty image file received.")
 
-        # Run the Gemini cross-check in parallel with the on-device models.
-        ai_future = _ai_pool.submit(ai_verifier.analyze, image_bytes) if ai_verifier.enabled else None
         result = ai_engine.predict(image_bytes, filename=file.filename)
-        ai_answer = ai_future.result() if ai_future else None
-
-        rescued = False
-        if result.get("status") == "REJECTED" and ai_verifier.says_fish(ai_answer):
-            # Gatekeeper wrongly rejected a real fish -> run the fish models anyway.
-            result = ai_engine.predict(image_bytes, filename=file.filename, skip_gatekeeper=True)
-            rescued = True
-        elif result.get("status") == "SUCCESS" and ai_verifier.says_not_fish(ai_answer):
-            result = {
-                "image_file": file.filename,
-                "status": "REJECTED",
-                "is_fish": False,
-                "reason": "Non-fish image detected (AI verified).",
-                "message": "No fish detected in this image. Please upload a clear photo of a whole fish, eye, or gills.",
-                "recommendation": "Please upload a clear photo of a fish (whole fish, eye, or gills).",
-                "ai_verification": {"provider": "Google Gemini", "available": True,
-                                    "reasoning": str(ai_answer.get("reasoning", ""))},
-            }
-        result = ai_verifier.apply(result, ai_answer, ai_engine.estimate_shelf_life,
-                                   rescued_from_gatekeeper=rescued)
-
+        
         # Attach Live Market Price Comparison if fish recognized
         if result.get("is_fish") and result.get("status") == "SUCCESS":
             sp_id = result["species_detection"]["predicted_species"]

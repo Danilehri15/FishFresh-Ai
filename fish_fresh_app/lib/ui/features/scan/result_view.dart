@@ -1,4 +1,3 @@
-import 'ai_verification_card.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../data/models/scan_result.dart';
@@ -150,10 +149,6 @@ class ResultView extends StatelessWidget {
             ),
 
             const SizedBox(height: 16),
-
-            // Gemini cross-check of the on-device models
-            if (result.aiVerification != null)
-              AiVerificationCard(ai: result.aiVerification!),
 
             // Low confidence warning
             if (sp.isUncertain)

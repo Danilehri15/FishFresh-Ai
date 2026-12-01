@@ -8,7 +8,6 @@ class ScanResponse {
   final FreshnessData? freshness;
   final ShelfLifeData? shelfLife;
   final MarketPriceComparison? marketPrice;
-  final AiVerification? aiVerification;
   final DateTime scannedAt;
 
   ScanResponse({
@@ -21,7 +20,6 @@ class ScanResponse {
     this.freshness,
     this.shelfLife,
     this.marketPrice,
-    this.aiVerification,
     DateTime? scannedAt,
   }) : scannedAt = scannedAt ?? DateTime.now();
 
@@ -49,9 +47,6 @@ class ScanResponse {
       freshness: json['freshness_detection'] != null ? FreshnessData.fromJson(json['freshness_detection']) : null,
       shelfLife: json['shelf_life_estimation'] != null ? ShelfLifeData.fromJson(json['shelf_life_estimation']) : null,
       marketPrice: json['market_price_info'] != null ? MarketPriceComparison.fromJson(json['market_price_info']) : null,
-      aiVerification: json['ai_verification'] is Map
-          ? AiVerification.fromJson(Map<String, dynamic>.from(json['ai_verification']))
-          : null,
       scannedAt: scannedAt,
     );
   }
@@ -196,64 +191,4 @@ class MarketPriceComparison {
       advice: json['advice'] ?? '',
     );
   }
-}
-
-/// Gemini cross-check of the on-device models (see backend ai_verifier.py).
-class AiVerification {
-  final bool available;
-  final String provider;
-  final String? model;
-  final bool agreesWithModel;
-  final bool speciesCorrected;
-  final bool freshnessCorrected;
-  final bool rescuedFromGatekeeper;
-  final String summary;
-  final String reasoning;
-  final List<String> visualEvidence;
-  final String? note;
-  final String? modelSpeciesName;
-  final double? modelSpeciesConfidence;
-  final bool? modelIsFresh;
-
-  AiVerification({
-    required this.available,
-    required this.provider,
-    this.model,
-    required this.agreesWithModel,
-    required this.speciesCorrected,
-    required this.freshnessCorrected,
-    required this.rescuedFromGatekeeper,
-    required this.summary,
-    required this.reasoning,
-    required this.visualEvidence,
-    this.note,
-    this.modelSpeciesName,
-    this.modelSpeciesConfidence,
-    this.modelIsFresh,
-  });
-
-  factory AiVerification.fromJson(Map<String, dynamic> j) {
-    final mp = j['model_prediction'] is Map
-        ? Map<String, dynamic>.from(j['model_prediction'])
-        : const <String, dynamic>{};
-    return AiVerification(
-      available: j['available'] == true,
-      provider: j['provider'] ?? 'AI',
-      model: j['model'],
-      agreesWithModel: j['agrees_with_model'] == true,
-      speciesCorrected: j['species_corrected'] == true,
-      freshnessCorrected: j['freshness_corrected'] == true,
-      rescuedFromGatekeeper: j['rescued_from_gatekeeper'] == true,
-      summary: j['summary'] ?? '',
-      reasoning: j['reasoning'] ?? '',
-      visualEvidence:
-          (j['visual_evidence'] as List<dynamic>?)?.map((e) => '$e').toList() ?? [],
-      note: j['note'],
-      modelSpeciesName: mp['species_display_name'],
-      modelSpeciesConfidence: (mp['species_confidence'] as num?)?.toDouble(),
-      modelIsFresh: mp['is_fresh'] as bool?,
-    );
-  }
-
-  bool get corrected => speciesCorrected || freshnessCorrected;
 }
