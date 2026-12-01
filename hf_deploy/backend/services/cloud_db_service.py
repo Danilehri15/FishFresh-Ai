@@ -473,7 +473,9 @@ class CloudDBService:
                     revenue_by_month[k] += amt
 
         species_pipeline = [
-            {"$match": {"scan_data.species_detection.predicted_species": {"$exists": True}}},
+            {"$match": {"scan_data.species_detection.predicted_species": {"$exists": True},
+                        # guesses flagged "possibly not one of our species" don't count
+                        "scan_data.species_detection.is_unknown_species": {"$ne": True}}},
             {"$group": {"_id": "$scan_data.species_detection.predicted_species", "n": {"$sum": 1}}},
             {"$sort": {"n": -1}},
             {"$limit": 6},

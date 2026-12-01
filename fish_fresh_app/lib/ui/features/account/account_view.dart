@@ -613,7 +613,7 @@ class _AccountViewState extends State<AccountView> {
             ...appState.scanHistory.map((scan) {
               final isFresh = scan.freshness?.isFresh ?? false;
               final speciesName =
-                  scan.species?.displayName.toUpperCase() ?? "UNKNOWN FISH";
+                  scan.species?.shownName.toUpperCase() ?? "UNKNOWN FISH";
               final score = scan.freshness?.confidencePercent ?? 0.0;
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),

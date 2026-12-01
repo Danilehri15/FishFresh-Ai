@@ -54,22 +54,34 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: error ? AppTheme.spoiledRed : null,
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppTheme.spoiledRed : null,
+      ),
+    );
   }
 
-  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async {
+  Future<bool> _confirm(
+    String title,
+    String body,
+    String action, {
+    bool danger = false,
+  }) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-            style: danger ? FilledButton.styleFrom(backgroundColor: AppTheme.spoiledRed) : null,
+            style: danger
+                ? FilledButton.styleFrom(backgroundColor: AppTheme.spoiledRed)
+                : null,
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(action),
           ),
@@ -97,13 +109,18 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
       ),
     );
     if (days == null) return;
-    await _run(() => _api.grantPremium(u.userId, days),
-        'Premium ${u.isPremium ? 'extended' : 'granted'} for $days days (no charge).');
+    await _run(
+      () => _api.grantPremium(u.userId, days),
+      'Premium ${u.isPremium ? 'extended' : 'granted'} for $days days (no charge).',
+    );
   }
 
   Future<void> _revoke(AdminUser u) async {
-    if (!await _confirm('Remove Premium?',
-        '${u.name} will be moved to the Free plan immediately.', 'Remove')) {
+    if (!await _confirm(
+      'Remove Premium?',
+      '${u.name} will be moved to the Free plan immediately.',
+      'Remove',
+    )) {
       return;
     }
     await _run(() => _api.revokePremium(u.userId), 'Moved to Free plan.');
@@ -111,22 +128,28 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
 
   Future<void> _toggleBlock(AdminUser u) async {
     if (!u.disabled &&
-        !await _confirm('Block this user?',
-            '${u.name} will not be able to log in until unblocked.', 'Block',
-            danger: true)) {
+        !await _confirm(
+          'Block this user?',
+          '${u.name} will not be able to log in until unblocked.',
+          'Block',
+          danger: true,
+        )) {
       return;
     }
-    await _run(() => _api.setDisabled(u.userId, !u.disabled),
-        u.disabled ? 'User unblocked.' : 'User blocked.');
+    await _run(
+      () => _api.setDisabled(u.userId, !u.disabled),
+      u.disabled ? 'User unblocked.' : 'User blocked.',
+    );
   }
 
   Future<void> _delete(AdminUser u) async {
     if (!await _confirm(
-        'Delete user permanently?',
-        'This deletes ${u.email} and all ${u.scanCount} scans. '
-            'Payment records are kept. This cannot be undone.',
-        'Delete',
-        danger: true)) {
+      'Delete user permanently?',
+      'This deletes ${u.email} and all ${u.scanCount} scans. '
+          'Payment records are kept. This cannot be undone.',
+      'Delete',
+      danger: true,
+    )) {
       return;
     }
     setState(() => _busy = true);
@@ -155,14 +178,16 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
           bottom: _busy
               ? const PreferredSize(
                   preferredSize: Size.fromHeight(3),
-                  child: LinearProgressIndicator(minHeight: 3))
+                  child: LinearProgressIndicator(minHeight: 3),
+                )
               : null,
         ),
         body: _detail == null
             ? Center(
                 child: _error != null
                     ? Text(_error!, textAlign: TextAlign.center)
-                    : const CircularProgressIndicator())
+                    : const CircularProgressIndicator(),
+              )
             : RefreshIndicator(onRefresh: _load, child: _body(_detail!)),
       ),
     );
@@ -184,24 +209,38 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(u.name,
-                            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                        Text(
+                          u.name,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        SelectableText(u.email,
-                            style: TextStyle(color: Colors.grey.shade700)),
+                        SelectableText(
+                          u.email,
+                          style: TextStyle(color: Colors.grey.shade700),
+                        ),
                         const SizedBox(height: 6),
-                        Wrap(spacing: 4, runSpacing: 4, children: [
-                          StatusBadge.plan(u),
-                          if (u.isAdmin) StatusBadge.admin(),
-                          if (u.disabled) StatusBadge.disabled(),
-                        ]),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            StatusBadge.plan(u),
+                            if (u.isAdmin) StatusBadge.admin(),
+                            if (u.disabled) StatusBadge.disabled(),
+                          ],
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
               const Divider(height: 24),
-              _info('Signed up with', u.isGoogle ? 'Google' : 'Email & password'),
+              _info(
+                'Signed up with',
+                u.isGoogle ? 'Google' : 'Email & password',
+              ),
               _info('Joined', formatDateTime(u.createdAt)),
               _info('Last login', formatDateTime(u.lastLogin)),
               _info('Total scans', '${u.scanCount}'),
@@ -217,19 +256,26 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Account actions', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Account actions',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: _busy || u.isAdmin ? null : () => _toggleBlock(u),
+                    onPressed: _busy || u.isAdmin
+                        ? null
+                        : () => _toggleBlock(u),
                     icon: Icon(u.disabled ? Icons.lock_open : Icons.block),
                     label: Text(u.disabled ? 'Unblock user' : 'Block user'),
                   ),
                   OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.spoiledRed),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.spoiledRed,
+                    ),
                     onPressed: _busy || u.isAdmin ? null : () => _delete(u),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Delete user'),
@@ -239,8 +285,10 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
               if (u.isAdmin)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('Admin accounts cannot be blocked or deleted here.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  child: Text(
+                    'Admin accounts cannot be blocked or deleted here.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
                 ),
             ],
           ),
@@ -248,27 +296,40 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
         const SizedBox(height: 12),
         if (d.payments.isNotEmpty) ...[
           _heading('Payments (${d.payments.length})'),
-          _card(Column(children: [
-            for (final p in d.payments)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                    p.grantedBy != null ? Icons.card_giftcard : Icons.payments_outlined,
-                    color: AppTheme.primaryDark),
-                title: Text('${formatPkr(p.amountPkr)} · ${p.paymentMethod}'),
-                subtitle: Text('${p.days} days · ${formatDateTime(p.createdAt)}'
-                    '${p.grantedBy != null ? ' · by ${p.grantedBy}' : ''}'),
-              ),
-          ])),
+          _card(
+            Column(
+              children: [
+                for (final p in d.payments)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      p.grantedBy != null
+                          ? Icons.card_giftcard
+                          : Icons.payments_outlined,
+                      color: AppTheme.primaryDark,
+                    ),
+                    title: Text(
+                      '${formatPkr(p.amountPkr)} · ${p.paymentMethod}',
+                    ),
+                    subtitle: Text(
+                      '${p.days} days · ${formatDateTime(p.createdAt)}'
+                      '${p.grantedBy != null ? ' · by ${p.grantedBy}' : ''}',
+                    ),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
         ],
         _heading('Scan history (${d.scans.length})'),
         if (d.scans.isEmpty)
-          _card(const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: Text('This user has no scans yet.')),
-          ))
+          _card(
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(child: Text('This user has no scans yet.')),
+            ),
+          )
         else
           for (final s in d.scans) _scanTile(s),
       ],
@@ -287,19 +348,31 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Subscription', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'Subscription',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 10),
           if (u.isPremium) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(days == null ? '∞' : '$days',
-                    style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
+                Text(
+                  days == null ? '∞' : '$days',
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(days == null ? 'no expiry set' : 'days left on monthly bill',
-                      style: TextStyle(color: Colors.grey.shade700)),
+                  child: Text(
+                    days == null
+                        ? 'no expiry set'
+                        : 'days left on monthly bill',
+                    style: TextStyle(color: Colors.grey.shade700),
+                  ),
                 ),
               ],
             ),
@@ -311,7 +384,9 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                   value: progress,
                   minHeight: 8,
                   backgroundColor: Colors.grey.shade200,
-                  color: (days ?? 99) <= 7 ? AppTheme.warningOrange : AppTheme.primaryTeal,
+                  color: (days ?? 99) <= 7
+                      ? AppTheme.warningOrange
+                      : AppTheme.primaryTeal,
                 ),
               ),
             ],
@@ -319,8 +394,10 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
             _info('Started', formatDate(u.planStartedAt)),
             _info('Expires', formatDateTime(u.planExpiresAt)),
           ] else
-            Text('Free plan — no active subscription.',
-                style: TextStyle(color: Colors.grey.shade700)),
+            Text(
+              'Free plan — no active subscription.',
+              style: TextStyle(color: Colors.grey.shade700),
+            ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -347,7 +424,11 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
   Widget _scanTile(ScanResponse s) {
     final fresh = s.freshness?.isFresh ?? false;
     final name = s.isFish
-        ? (s.species?.displayName ?? 'Unknown fish')
+        ? (s.species == null
+              ? 'Unknown fish'
+              : s.species!.isUnknownSpecies
+              ? 'Unknown species (closest: ${s.species!.displayName})'
+              : s.species!.displayName)
         : 'Rejected (not a fish)';
     return Card(
       elevation: 0,
@@ -361,50 +442,62 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
           backgroundColor: !s.isFish
               ? Colors.grey.shade400
               : fresh
-                  ? AppTheme.freshGreen
-                  : AppTheme.spoiledRed,
-          child: Icon(!s.isFish ? Icons.block : (fresh ? Icons.check : Icons.warning),
-              color: Colors.white, size: 20),
+              ? AppTheme.freshGreen
+              : AppTheme.spoiledRed,
+          child: Icon(
+            !s.isFish ? Icons.block : (fresh ? Icons.check : Icons.warning),
+            color: Colors.white,
+            size: 20,
+          ),
         ),
         title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
           s.isFish
               ? '${fresh ? 'Fresh' : 'Spoiled'} · ${s.freshness?.confidencePercent.toStringAsFixed(1) ?? '-'}% · '
-                  '${s.freshness?.qualityGrade ?? ''}'
+                    '${s.freshness?.qualityGrade ?? ''}'
               : (s.rejectionReason ?? ''),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: Text(formatDateTime(s.scannedAt),
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        trailing: Text(
+          formatDateTime(s.scannedAt),
+          textAlign: TextAlign.right,
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+        ),
       ),
     );
   }
 
   Widget _heading(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-        child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-      );
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+    child: Text(
+      t,
+      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+    ),
+  );
 
   Widget _card(Widget child) => Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: Colors.grey.shade200),
-        ),
-        child: Padding(padding: const EdgeInsets.all(16), child: child),
-      );
+    elevation: 0,
+    margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: Colors.grey.shade200),
+    ),
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
 
-  Widget _info(String label, String value, {bool selectable = false}) => Padding(
+  Widget _info(String label, String value, {bool selectable = false}) =>
+      Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
               width: 110,
-              child: Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+              child: Text(
+                label,
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              ),
             ),
             Expanded(
               child: selectable

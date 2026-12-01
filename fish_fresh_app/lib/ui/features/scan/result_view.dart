@@ -102,7 +102,7 @@ class ResultView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        sp.displayName,
+                        sp.shownName,
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -110,7 +110,9 @@ class ResultView extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${sp.localName} • ${sp.scientificName}',
+                        sp.isUnknownSpecies
+                            ? 'Closest match: ${sp.displayName} (${sp.confidencePercent.toStringAsFixed(0)}%)'
+                            : '${sp.localName} • ${sp.scientificName}',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey[700],
@@ -150,8 +152,43 @@ class ResultView extends StatelessWidget {
 
             const SizedBox(height: 16),
 
+            // Possibly a species the model was never trained on
+            if (sp.isUnknownSpecies)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.warningOrange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppTheme.warningOrange.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.help_outline,
+                      color: AppTheme.warningOrange,
+                      size: 20,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Not sure about the species. This fish may not be one of the 8 species '
+                        'we support, so the names below are only the closest guesses. '
+                        'The freshness result is still valid.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.warningOrange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
             // Low confidence warning
-            if (sp.isUncertain)
+            else if (sp.isUncertain)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(12),
@@ -219,7 +256,9 @@ class ResultView extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Top Candidates Considered:',
+                      sp.isUnknownSpecies
+                          ? 'Closest guesses (not confirmed):'
+                          : 'Top Candidates Considered:',
                       style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                     ),
                     const SizedBox(height: 6),
@@ -416,14 +455,19 @@ class ResultView extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 icon: const Icon(Icons.chat_bubble_outline),
-                label: Text('Ask AI Fishery Assistant about ${sp.displayName}'),
+                label: Text(
+                  sp.isUnknownSpecies
+                      ? 'Ask AI Fishery Assistant about this fish'
+                      : 'Ask AI Fishery Assistant about ${sp.displayName}',
+                ),
                 onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => ChatbotView(
-                        initialQuery:
-                            'How to cook fresh ${sp.displayName} and what are the best storage tips?',
+                        initialQuery: sp.isUnknownSpecies
+                            ? 'How do I store and cook a fresh fish safely, and how can I tell which species it is?'
+                            : 'How to cook fresh ${sp.displayName} and what are the best storage tips?',
                       ),
                     ),
                   );

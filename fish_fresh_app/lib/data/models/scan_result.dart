@@ -34,7 +34,9 @@ class ScanResponse {
         status: 'REJECTED',
         isFish: false,
         rejectionReason: json['reason'] ?? 'Non-fish image detected.',
-        message: json['message'] ?? 'Please upload a clear photo of a fish (whole fish, eye, or gills).',
+        message:
+            json['message'] ??
+            'Please upload a clear photo of a fish (whole fish, eye, or gills).',
         scannedAt: scannedAt,
       );
     }
@@ -43,10 +45,18 @@ class ScanResponse {
       imageFile: json['image_file'] ?? 'scanned.jpg',
       status: json['status'] ?? 'SUCCESS',
       isFish: true,
-      species: json['species_detection'] != null ? SpeciesData.fromJson(json['species_detection']) : null,
-      freshness: json['freshness_detection'] != null ? FreshnessData.fromJson(json['freshness_detection']) : null,
-      shelfLife: json['shelf_life_estimation'] != null ? ShelfLifeData.fromJson(json['shelf_life_estimation']) : null,
-      marketPrice: json['market_price_info'] != null ? MarketPriceComparison.fromJson(json['market_price_info']) : null,
+      species: json['species_detection'] != null
+          ? SpeciesData.fromJson(json['species_detection'])
+          : null,
+      freshness: json['freshness_detection'] != null
+          ? FreshnessData.fromJson(json['freshness_detection'])
+          : null,
+      shelfLife: json['shelf_life_estimation'] != null
+          ? ShelfLifeData.fromJson(json['shelf_life_estimation'])
+          : null,
+      marketPrice: json['market_price_info'] != null
+          ? MarketPriceComparison.fromJson(json['market_price_info'])
+          : null,
       scannedAt: scannedAt,
     );
   }
@@ -60,6 +70,10 @@ class SpeciesData {
   final String category;
   final double confidencePercent;
   final bool isUncertain;
+
+  /// Confidence too low to trust the name: the fish may not be one of the
+  /// 8 species the model knows (it always has to pick one of them).
+  final bool isUnknownSpecies;
   final double typicalMarketPricePkr;
   final String description;
   final List<TopPrediction> topPredictions;
@@ -72,10 +86,14 @@ class SpeciesData {
     required this.category,
     required this.confidencePercent,
     required this.isUncertain,
+    this.isUnknownSpecies = false,
     required this.typicalMarketPricePkr,
     required this.description,
     required this.topPredictions,
   });
+
+  /// Name to show the user: never presents a low-confidence guess as fact.
+  String get shownName => isUnknownSpecies ? 'Unknown species' : displayName;
 
   factory SpeciesData.fromJson(Map<String, dynamic> json) {
     return SpeciesData(
@@ -84,11 +102,18 @@ class SpeciesData {
       localName: json['local_name'] ?? 'N/A',
       scientificName: json['scientific_name'] ?? 'N/A',
       category: json['category'] ?? 'N/A',
-      confidencePercent: (json['confidence_percent'] as num?)?.toDouble() ?? 0.0,
+      confidencePercent:
+          (json['confidence_percent'] as num?)?.toDouble() ?? 0.0,
       isUncertain: json['is_uncertain'] ?? false,
-      typicalMarketPricePkr: (json['typical_market_price_pkr'] as num?)?.toDouble() ?? 700.0,
+      // Older saved scans have no flag: apply the same 50% rule.
+      isUnknownSpecies:
+          json['is_unknown_species'] ??
+          (((json['confidence_percent'] as num?)?.toDouble() ?? 100) < 50),
+      typicalMarketPricePkr:
+          (json['typical_market_price_pkr'] as num?)?.toDouble() ?? 700.0,
       description: json['description'] ?? '',
-      topPredictions: (json['top_predictions'] as List<dynamic>?)
+      topPredictions:
+          (json['top_predictions'] as List<dynamic>?)
               ?.map((e) => TopPrediction.fromJson(e))
               .toList() ??
           [],
@@ -101,7 +126,11 @@ class TopPrediction {
   final String displayName;
   final double confidence;
 
-  TopPrediction({required this.species, required this.displayName, required this.confidence});
+  TopPrediction({
+    required this.species,
+    required this.displayName,
+    required this.confidence,
+  });
 
   factory TopPrediction.fromJson(Map<String, dynamic> json) {
     return TopPrediction(
@@ -131,8 +160,10 @@ class FreshnessData {
     return FreshnessData(
       status: json['status'] ?? 'Fresh',
       isFresh: json['is_fresh'] ?? true,
-      confidencePercent: (json['confidence_percent'] as num?)?.toDouble() ?? 99.0,
-      freshnessProbability: (json['freshness_probability'] as num?)?.toDouble() ?? 0.99,
+      confidencePercent:
+          (json['confidence_percent'] as num?)?.toDouble() ?? 99.0,
+      freshnessProbability:
+          (json['freshness_probability'] as num?)?.toDouble() ?? 0.99,
       qualityGrade: json['quality_grade'] ?? 'Optimal Fresh',
     );
   }
@@ -154,7 +185,8 @@ class ShelfLifeData {
   factory ShelfLifeData.fromJson(Map<String, dynamic> json) {
     return ShelfLifeData(
       refrigeratedHours: json['storage_refrigerated_hours'] ?? 0,
-      refrigeratedDays: (json['storage_refrigerated_days'] as num?)?.toDouble() ?? 0.0,
+      refrigeratedDays:
+          (json['storage_refrigerated_days'] as num?)?.toDouble() ?? 0.0,
       ambientHours: json['storage_ambient_hours'] ?? 0,
       recommendation: json['recommendation'] ?? 'Keep refrigerated.',
     );
@@ -185,7 +217,8 @@ class MarketPriceComparison {
       speciesId: json['species_id'] ?? '',
       displayName: json['display_name'] ?? '',
       askingPricePkr: (json['asking_price_pkr'] as num?)?.toDouble() ?? 0.0,
-      standardMarketRatePkr: (json['standard_market_rate_pkr'] as num?)?.toDouble() ?? 0.0,
+      standardMarketRatePkr:
+          (json['standard_market_rate_pkr'] as num?)?.toDouble() ?? 0.0,
       fairPriceRangePkr: json['fair_price_range_pkr'] ?? '',
       verdict: json['verdict'] ?? 'FAIR_PRICE',
       advice: json['advice'] ?? '',

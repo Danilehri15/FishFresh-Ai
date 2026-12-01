@@ -155,12 +155,14 @@ async def predict_fish_image(
         
         # Attach Live Market Price Comparison if fish recognized
         if result.get("is_fish") and result.get("status") == "SUCCESS":
-            sp_id = result["species_detection"]["predicted_species"]
-            fair_price_data = market_service.evaluate_fair_price(
-                species_id=sp_id,
-                asking_price_pkr=result["species_detection"]["typical_market_price_pkr"]
-            )
-            result["market_price_info"] = fair_price_data
+            species = result["species_detection"]
+            # No price for a fish that may not be one of our species: it would be
+            # the price of the wrong fish.
+            if not species.get("is_unknown_species"):
+                result["market_price_info"] = market_service.evaluate_fair_price(
+                    species_id=species["predicted_species"],
+                    asking_price_pkr=species["typical_market_price_pkr"]
+                )
             cloud_db.save_scan_history(user_id, result)
 
         return result

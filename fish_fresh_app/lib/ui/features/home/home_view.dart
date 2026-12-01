@@ -280,7 +280,7 @@ class HomeView extends StatelessWidget {
                           ),
                         ),
                         title: Text(
-                          item.species?.displayName ?? 'Fish Scan',
+                          item.species?.shownName ?? 'Fish Scan',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(

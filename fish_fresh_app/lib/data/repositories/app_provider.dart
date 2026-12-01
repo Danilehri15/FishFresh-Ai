@@ -240,7 +240,9 @@ class AppStateProvider extends ChangeNotifier {
           await _apiService.recordScanLocation(
             latitude: pos.latitude,
             longitude: pos.longitude,
-            species: res.species?.predictedSpecies ?? 'Unknown',
+            species: (res.species?.isUnknownSpecies ?? true)
+                ? 'unknown'
+                : res.species!.predictedSpecies,
             freshnessScore: res.freshness?.freshnessProbability ?? 0.0,
             isFresh: (res.freshness?.freshnessProbability ?? 0.0) >= 0.5,
             userId: _userId.isNotEmpty ? _userId : 'default_user',
@@ -263,7 +265,11 @@ class AppStateProvider extends ChangeNotifier {
     _isChatLoading = true;
     notifyListeners();
 
-    final speciesId = _latestScan?.species?.predictedSpecies;
+    final sp = _latestScan?.species;
+    // Don't tell the chatbot a species we're not sure about.
+    final speciesId = sp == null || sp.isUnknownSpecies
+        ? null
+        : sp.predictedSpecies;
     final res = await _apiService.sendChatMessage(query, speciesId: speciesId);
 
     _chatMessages.add(

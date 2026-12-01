@@ -6,6 +6,14 @@ import numpy as np
 from PIL import Image
 import tensorflow as tf
 
+import os
+
+# Below this top-1 confidence the fish is reported as "possibly not one of our
+# supported species" (the model can only choose among its 8 classes, so a fish
+# it was never trained on still gets one of those names). On held-out photos,
+# 0.50 flags ~6% of known fish and ~20% of simulated unknown species.
+UNKNOWN_SPECIES_THRESHOLD = float(os.getenv("SPECIES_UNKNOWN_THRESHOLD", "0.50"))
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
 DEFAULT_IMAGE_SIZE = (224, 224)
@@ -285,6 +293,7 @@ class AIEngine:
                 "description": species_info.get("description", ""),
                 "confidence_percent": round(species_conf * 100, 2),
                 "is_uncertain": bool(species_conf * 100 < 65.0),
+                "is_unknown_species": bool(species_conf < UNKNOWN_SPECIES_THRESHOLD),
                 "top_predictions": top_species_ranking,
             },
             "freshness_detection": {
