@@ -5,6 +5,7 @@ import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../scan/result_view.dart';
 import 'market_widgets.dart';
 import 'shop_view.dart';
 
@@ -40,12 +41,51 @@ class _ListingDetailViewState extends State<ListingDetailView> {
   }
 
   Future<void> _verify() async {
+    final listing = _l!;
+    if (!listing.isMine) return _buyerCheck(listing);
     setState(() => _busy = true);
     try {
       final l = await _api.verifyWithAi(widget.listingId, _userId);
       if (!mounted) return;
       setState(() => _l = l);
-      showAiResultDialog(context, l.aiCheck, forSeller: l.isMine);
+      showAiResultDialog(context, l.aiCheck);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Buyer's own check: shown only to this user and saved in their scan
+  /// history (when logged in). The listing itself is not changed.
+  Future<void> _buyerCheck(MarketListing l) async {
+    setState(() => _busy = true);
+    final state = context.read<AppStateProvider>();
+    try {
+      final photoFuture = _api.fetchPhoto(l);
+      final (scan, saved) = await _api.buyerCheck(l.id, _userId);
+      final photo = await photoFuture;
+      if (saved) state.refreshData(); // show it in Home / Account history
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? 'Saved to your scan history. The listing is not changed.'
+                : 'Log in to keep your checks in your scan history.',
+          ),
+        ),
+      );
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ResultView(result: scan, imageBytes: photo),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -211,7 +251,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       body = Text(
         l.isMine
             ? 'Verify this fish with our AI: it checks the species and freshness from your photo and adds a badge buyers trust.'
-            : "This fish has not been checked by Fish Fresh AI yet. Run our AI on the seller's photo to see its species and freshness.",
+            : "The seller has not verified this fish yet. Check it yourself: our AI scans the seller's photo for species and freshness. Only you see the result, and it is saved in your scan history.",
         style: TextStyle(color: context.textColor, fontSize: 13),
       );
     } else if (!c.isVerified) {
@@ -335,11 +375,11 @@ class _ListingDetailViewState extends State<ListingDetailView> {
                 label: Text(
                   _busy
                       ? 'Fish Fresh AI is checking…'
+                      : !l.isMine
+                      ? 'Check this fish yourself with AI'
                       : c != null
                       ? 'Check again with Fish Fresh AI'
-                      : l.isMine
-                      ? 'Verify freshness with AI'
-                      : 'Check this fish with Fish Fresh AI',
+                      : 'Verify freshness with AI',
                 ),
               ),
             ),
@@ -477,12 +517,8 @@ class _ListingDetailViewState extends State<ListingDetailView> {
   }
 }
 
-/// Shown after an AI check: the badge the listing just got.
-void showAiResultDialog(
-  BuildContext context,
-  AiCheck? c, {
-  bool forSeller = true,
-}) {
+/// Shown after the seller's AI check: the badge the listing just got.
+void showAiResultDialog(BuildContext context, AiCheck? c) {
   if (c == null) return;
   final ok = c.isFresh;
   showDialog<void>(
@@ -506,15 +542,9 @@ void showAiResultDialog(
       ),
       content: Text(
         !c.isVerified
-            ? (forSeller
-                  ? 'Our AI could not see a clear whole fish. Upload a close-up photo of the whole raw fish and check again.'
-                  : 'Our AI could not see a clear whole fish in the seller\'s photo. Ask the seller for a clearer photo.')
+            ? 'Our AI could not see a clear whole fish. Upload a close-up photo of the whole raw fish and check again.'
             : '${c.speciesName}${c.unknownSpecies ? '' : ' (${c.speciesConfidence.round()}% sure)'} · ${c.qualityGrade}.'
-                  '${!forSeller
-                      ? '\nThis result is now shown on the listing for everyone.'
-                      : ok
-                      ? '\nBuyers will see the "AI Fresh" badge on your listing.'
-                      : '\nBuyers will see this result on your listing.'}',
+                  '${ok ? '\nBuyers will see the "AI Fresh" badge on your listing.' : '\nBuyers will see this result on your listing.'}',
       ),
       actions: [
         TextButton(

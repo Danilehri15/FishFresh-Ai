@@ -2,8 +2,10 @@
 
 Only approved shops can list fish: a user applies for a shop (with CNIC), an
 admin approves it, then the shop can post listings. Buyers contact sellers directly (call / WhatsApp) - there is no in-app ordering.
-A listing photo can be sent to the AI ("Verify freshness with AI"), which stores
-the species, freshness and shelf-life result as a badge on the listing.
+The seller can send the listing photo to the AI ("Verify freshness with AI"),
+which stores the species, freshness and shelf-life result as a badge on the
+listing. Buyers can also check any listed fish with the AI; their result is
+shown only to them and saved in their own scan history, never on the listing.
 
 Free shops: up to 3 active listings, each live 3 days.
 Premium shops: unlimited listings, live 7 days, and they can mark up to 2 of
@@ -33,7 +35,9 @@ from pydantic import BaseModel
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from backend.services.ai_engine import SPECIES_METADATA_MAP
-from backend.services.market_price_service import MARKET_DATA
+from backend.services.market_price_service import MARKET_DATA, MarketPriceService
+
+market_prices = MarketPriceService()
 
 CITIES = ["Islamabad", "Rawalpindi", "Lahore", "Karachi"]
 CITY_PRICE_KEY = {"islamabad": "islamabad_market_pkr", "rawalpindi": "islamabad_market_pkr",
@@ -506,26 +510,49 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
 
     @router.post("/api/market/listings/{listing_id}/ai-check")
     def verify_listing(listing_id: str, payload: AiCheckRequest):
-        """Run the AI on the listing photo and store the result as its badge.
-
-        Anyone can run it on any visible listing, as often as they like, whether
-        or not it was checked before; sellers cannot turn this off. The result is
-        the model's verdict on the seller's photo, so it is saved for everyone.
-        """
-        svc.require_db()
+        """Seller's own check: runs the AI on the listing photo and saves the
+        result as the listing's badge. Only the owner can do this."""
+        svc.require_user(payload.user_id)
         d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
-        if not d or d.get("status") == "removed":
+        if not d or d.get("status") == "removed" or d.get("owner_id") != payload.user_id:
             raise HTTPException(status_code=404, detail="Listing not found.")
-        is_owner = bool(payload.user_id) and d.get("owner_id") == payload.user_id
-        if is_owner:
-            svc.require_user(payload.user_id)
-        else:
-            visible = cloud_db.db.market_listings.count_documents(
-                {**svc._active_filter(), "listing_id": listing_id})
-            if not visible:
-                raise HTTPException(status_code=404, detail="Listing not found.")
         svc.run_ai_check(d)
         return svc.listing_json(cloud_db.db.market_listings.find_one({"listing_id": listing_id}), payload.user_id)
+
+    @router.post("/api/market/listings/{listing_id}/buyer-check")
+    def buyer_check(listing_id: str, payload: AiCheckRequest):
+        """Anyone checks a listed fish with the AI, as often as they like.
+
+        The result is NOT saved on the listing: it is returned to this user only
+        and, for a logged-in user, saved in their own scan history.
+        """
+        svc.require_db()
+        d = cloud_db.db.market_listings.find_one({**svc._active_filter(), "listing_id": listing_id})
+        if not d:
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        photo = svc.photo_bytes(d)
+        if not photo:
+            raise HTTPException(status_code=400, detail="This listing has no photo to check.")
+        with svc._ai_lock:
+            result = svc.ai.predict(photo, filename=f"{d.get('shop_name') or 'Market'} listing.jpg")
+        if result.get("status") == "SUCCESS":
+            sd = result["species_detection"]
+            if not sd.get("is_unknown_species"):
+                # compare with what this shop is asking, not a typical price
+                result["market_price_info"] = market_prices.evaluate_fair_price(
+                    species_id=sd["predicted_species"], asking_price_pkr=d["price_per_kg"],
+                    city=d.get("city", "islamabad").lower())
+        result["market_listing"] = {
+            "listing_id": d["listing_id"], "shop_name": d.get("shop_name") or d.get("seller_name", ""),
+            "species_listed": species_name(d["species"]), "price_per_kg": d["price_per_kg"],
+        }
+        saved = False
+        user = cloud_db.db.users.find_one({"user_id": payload.user_id}) if payload.user_id else None
+        if user and not user.get("disabled"):
+            saved = bool(cloud_db.save_scan_history(payload.user_id, result))
+        result.pop("_id", None)  # insert_one adds an ObjectId to the dict
+        result["scanned_at"] = _iso(_now())
+        return {"scan": result, "saved_to_history": saved}
 
     @router.post("/api/market/listings/{listing_id}/status")
     def set_listing_status(listing_id: str, payload: ListingStatusRequest):

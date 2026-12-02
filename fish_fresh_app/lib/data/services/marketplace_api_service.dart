@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../ui/core/constants.dart';
 import '../models/market_models.dart';
+import '../models/scan_result.dart';
 
 class MarketApiException implements Exception {
   final String message;
@@ -152,6 +153,34 @@ class MarketplaceApiService {
     }
   }
 
+  /// A buyer checks a listed fish with the AI. The result is for this user
+  /// only (saved in their scan history when logged in), never on the listing.
+  Future<(ScanResponse, bool)> buyerCheck(
+    String listingId,
+    String userId,
+  ) async {
+    final res = await _post('/api/market/listings/$listingId/buyer-check', {
+      'user_id': userId,
+    }, seconds: 60);
+    return (
+      ScanResponse.fromJson(res['scan'] as Map<String, dynamic>),
+      res['saved_to_history'] == true,
+    );
+  }
+
+  /// The listing photo, for showing it on the scan result screen.
+  Future<Uint8List?> fetchPhoto(MarketListing l) async {
+    try {
+      final r = await http
+          .get(Uri.parse(photoUrl(l)))
+          .timeout(const Duration(seconds: 20));
+      return r.statusCode == 200 ? r.bodyBytes : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The seller's own check: saves the AI result as the listing's badge.
   Future<MarketListing> verifyWithAi(String listingId, String userId) async =>
       MarketListing.fromJson(
         await _post('/api/market/listings/$listingId/ai-check', {

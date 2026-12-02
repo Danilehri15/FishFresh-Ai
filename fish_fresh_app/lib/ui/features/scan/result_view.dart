@@ -98,6 +98,12 @@ class ResultView extends StatelessWidget {
                       width: 70,
                       height: 70,
                       fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: 70,
+                        height: 70,
+                        color: context.subtleFill,
+                        child: Icon(Icons.set_meal, color: context.mutedText),
+                      ),
                     ),
                   ),
                 const SizedBox(width: 14),
