@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'data/repositories/app_provider.dart';
 import 'ui/core/theme.dart';
+import 'ui/core/floating_nav_bar.dart';
 import 'ui/core/theme_controller.dart';
 import 'ui/features/home/home_view.dart';
 import 'ui/features/account/account_view.dart';
@@ -96,41 +97,26 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: FloatingNavBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: (idx) {
-          if (idx >= _screens.length) {
-            setState(() => _currentIndex = _screens.length - 1);
-          } else {
-            setState(() => _currentIndex = idx);
-          }
-        },
-        indicatorColor: AppTheme.primaryTeal.withValues(alpha: 0.15),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: AppTheme.primaryTeal),
-            label: 'Home',
+        onSelected: (idx) => setState(() => _currentIndex = idx),
+        items: const [
+          FloatingNavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+          FloatingNavItem(
+            Icons.person_outline_rounded,
+            Icons.person_rounded,
+            'Account',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: AppTheme.primaryTeal),
-            label: 'Account',
+          FloatingNavItem(Icons.map_outlined, Icons.map_rounded, 'Heatmap'),
+          FloatingNavItem(
+            Icons.storefront_outlined,
+            Icons.storefront_rounded,
+            'Market',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map, color: AppTheme.primaryTeal),
-            label: 'Heatmap',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront, color: AppTheme.primaryTeal),
-            label: 'Market',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book, color: AppTheme.primaryTeal),
-            label: 'Species',
+          FloatingNavItem(
+            Icons.menu_book_outlined,
+            Icons.menu_book_rounded,
+            'Species',
           ),
         ],
       ),
