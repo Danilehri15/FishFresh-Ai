@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -39,6 +42,8 @@ class _ShopApplyViewState extends State<ShopApplyView> {
   late LatLng? _pin = widget.existing == null
       ? null
       : LatLng(widget.existing!.latitude, widget.existing!.longitude);
+  Uint8List? _cnicFront;
+  Uint8List? _cnicBack;
   bool _sending = false;
   String? _error;
 
@@ -76,9 +81,69 @@ class _ShopApplyViewState extends State<ShopApplyView> {
     }
   }
 
+  /// CNIC photos: front first, then back. A first application needs both;
+  /// an update keeps the CNIC already on file unless a new photo is added.
+  Future<void> _pickCnic(bool front) async {
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (src == null) return;
+    try {
+      final f = await ImagePicker().pickImage(
+        source: src,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
+      );
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        if (front) {
+          _cnicFront = bytes;
+        } else {
+          _cnicBack = bytes;
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not open photo: $e')));
+      }
+    }
+  }
+
+  bool get _isFirstApplication => widget.existing == null;
+
   Future<void> _submit() async {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
+    if (_isFirstApplication && _cnicFront == null) {
+      setState(() => _error = 'Please add the FRONT of your CNIC.');
+      return;
+    }
+    if (_isFirstApplication && _cnicBack == null) {
+      setState(() => _error = 'Please add the BACK of your CNIC.');
+      return;
+    }
     if (_pin == null) {
       setState(() => _error = 'Tap the map to mark where your shop is.');
       return;
@@ -96,6 +161,8 @@ class _ShopApplyViewState extends State<ShopApplyView> {
         phone: _phone.text.trim(),
         whatsapp: _whatsapp,
         description: _desc.text.trim(),
+        cnicFront: _cnicFront,
+        cnicBack: _cnicBack,
       );
       if (!mounted) return;
       await showDialog<void>(
@@ -235,6 +302,8 @@ class _ShopApplyViewState extends State<ShopApplyView> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                _cnicSection(),
+                const SizedBox(height: 18),
                 Row(
                   children: [
                     Expanded(
@@ -332,6 +401,157 @@ class _ShopApplyViewState extends State<ShopApplyView> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cnicSection() {
+    final keepOnFile = !_isFirstApplication;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.badge_outlined, color: context.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Owner verification: CNIC',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: context.headingColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            keepOnFile
+                ? 'Your CNIC is already on file. Add new photos only if you want to replace them.'
+                : 'Required to open a shop. Add the front first, then the back.',
+            style: TextStyle(fontSize: 12, color: context.textColor),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _cnicTile(front: true, enabled: true)),
+              const SizedBox(width: 10),
+              // The back unlocks once the front is added (first application).
+              Expanded(
+                child: _cnicTile(
+                  front: false,
+                  enabled: keepOnFile || _cnicFront != null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.lock_outline, size: 15, color: context.mutedText),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Stored encrypted and visible only to Fish Fresh admins, to verify shop owners. '
+                  'Never shown to buyers. Deleted with your account.',
+                  style: TextStyle(fontSize: 11, color: context.mutedText),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cnicTile({required bool front, required bool enabled}) {
+    final bytes = front ? _cnicFront : _cnicBack;
+    final label = front ? '1. Front side' : '2. Back side';
+    final color = bytes != null
+        ? freshColor(context)
+        : (enabled ? context.accentColor : context.mutedText);
+    return Opacity(
+      opacity: enabled ? 1 : 0.5,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: enabled && !_sending ? () => _pickCnic(front) : null,
+        child: Container(
+          height: 120,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: context.subtleFill,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color, width: bytes != null ? 2 : 1),
+          ),
+          child: bytes != null
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.memory(bytes, fit: BoxFit.cover),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        color: Colors.black54,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.check_circle,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '$label · tap to change',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      front ? Icons.badge : Icons.flip,
+                      size: 32,
+                      color: color,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                    ),
+                    Text(
+                      enabled ? 'Tap to add' : 'Add the front first',
+                      style: TextStyle(fontSize: 11, color: context.mutedText),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

@@ -7,9 +7,15 @@ the species, freshness and shelf-life result as a badge on the listing.
 Premium subscribers: featured listings (shown first), 20 active listings instead
 of 3, and listings stay up 7 days instead of 3.
 
-Collections: market_shops, market_listings, market_photos.
+Shop owners must upload their CNIC (front, then back). The images are stored
+AES-256-GCM encrypted in market_shop_cnic, never returned by public endpoints,
+and only an admin can view them (to verify the owner before approving a shop).
+
+Collections: market_shops, market_listings, market_photos, market_shop_cnic.
 """
+import hashlib
 import io
+import os
 import re
 import threading
 import uuid
@@ -21,6 +27,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadF
 from fastapi.responses import Response
 from PIL import Image
 from pydantic import BaseModel
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from backend.services.ai_engine import SPECIES_METADATA_MAP
 from backend.services.market_price_service import MARKET_DATA
@@ -34,6 +41,44 @@ FREE_LISTING_DAYS = 3
 PREMIUM_LISTING_DAYS = 7
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 DEMO_DIR = Path(__file__).resolve().parent.parent / "marketplace_demo"
+CNIC_SIDES = ("front", "back")
+
+
+def _cnic_key() -> Optional[bytes]:
+    """256-bit key from CNIC_ENCRYPTION_KEY (or, if unset, ADMIN_TOKEN_SECRET)."""
+    secret = os.getenv("CNIC_ENCRYPTION_KEY") or os.getenv("ADMIN_TOKEN_SECRET")
+    return hashlib.sha256(f"fishfresh-cnic|{secret}".encode()).digest() if secret else None
+
+
+def encrypt_cnic(data: bytes, aad: bytes) -> Dict[str, bytes]:
+    key = _cnic_key()
+    if key is None:
+        raise HTTPException(status_code=503,
+                            detail="ID uploads are not configured on the server yet (set CNIC_ENCRYPTION_KEY).")
+    nonce = os.urandom(12)
+    return {"nonce": nonce, "data": AESGCM(key).encrypt(nonce, data, aad)}
+
+
+def decrypt_cnic(doc: Dict[str, Any], aad: bytes) -> bytes:
+    key = _cnic_key()
+    if key is None:
+        raise HTTPException(status_code=503, detail="CNIC key is not configured on the server.")
+    try:
+        return AESGCM(key).decrypt(bytes(doc["nonce"]), bytes(doc["data"]), aad)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Could not decrypt this CNIC (was the key changed?).")
+
+
+def compress_id_photo(data: bytes) -> bytes:
+    """Keep CNIC photos readable (1400 px) but small."""
+    with Image.open(io.BytesIO(data)) as im:
+        im = im.convert("RGB")
+        im.thumbnail((1400, 1400))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=88)
+        return buf.getvalue()
+
+
 PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{8,16}$")
 
 
@@ -107,17 +152,11 @@ def ai_check_from_prediction(result: Dict[str, Any], listed_species: str) -> Dic
     }
 
 
-class ShopApplyRequest(BaseModel):
-    user_id: str
-    name: str
-    city: str
-    area: str
-    address: str = ""
-    latitude: float
-    longitude: float
-    phone: str
-    whatsapp: bool = True
-    description: str = ""
+class ShopForm:
+    def __init__(self, user_id, name, city, area, address, latitude, longitude, phone, whatsapp, description):
+        self.user_id, self.name, self.city, self.area, self.address = user_id, name, city, area, address
+        self.latitude, self.longitude, self.phone = latitude, longitude, phone
+        self.whatsapp, self.description = whatsapp, description
 
 
 class UserOnlyRequest(BaseModel):
@@ -150,6 +189,7 @@ class MarketplaceService:
             self.db.market_listings.create_index([("status", 1), ("city", 1)])
             self.db.market_shops.create_index("shop_id", unique=True)
             self.db.market_photos.create_index("listing_id", unique=True)
+            self.db.market_shop_cnic.create_index([("shop_id", 1), ("side", 1)], unique=True)
         except Exception as e:
             print(f"[Market] index notice: {e}")
 
@@ -246,6 +286,8 @@ class MarketplaceService:
             out["owner_email"] = owner.get("email", "demo" if s.get("is_demo") else "")
             out["owner_name"] = owner.get("name", "")
             out["reviewed_by"] = s.get("reviewed_by", "")
+            out["cnic_sides"] = sorted(d["side"] for d in self.db.market_shop_cnic.find(
+                {"shop_id": s["shop_id"]}, {"side": 1}))
         return out
 
     def run_ai_check(self, listing: Dict[str, Any]) -> Dict[str, Any]:
@@ -451,7 +493,13 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
                 "limits": svc.limits(user_id)}
 
     @router.post("/api/market/shops/apply")
-    def apply_shop(payload: ShopApplyRequest):
+    async def apply_shop(
+        user_id: str = Form(...), name: str = Form(...), city: str = Form(...), area: str = Form(...),
+        address: str = Form(""), latitude: float = Form(...), longitude: float = Form(...),
+        phone: str = Form(...), whatsapp: bool = Form(True), description: str = Form(""),
+        cnic_front: Optional[UploadFile] = File(None), cnic_back: Optional[UploadFile] = File(None),
+    ):
+        payload = ShopForm(user_id, name, city, area, address, latitude, longitude, phone, whatsapp, description)
         user = svc.require_user(payload.user_id)
         name = payload.name.strip()
         if len(name) < 3:
@@ -467,6 +515,30 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         existing = cloud_db.db.market_shops.find_one({"owner_id": payload.user_id})
         if existing and existing.get("status") in ("approved", "suspended"):
             raise HTTPException(status_code=409, detail="You already have a shop on Fish Fresh.")
+        shop_id = existing["shop_id"] if existing else uuid.uuid4().hex[:12]
+
+        # CNIC: both sides required on the first application; optional when updating one.
+        have = {d["side"] for d in cloud_db.db.market_shop_cnic.find({"shop_id": shop_id}, {"side": 1})}
+        uploads = {}
+        for side, f in (("front", cnic_front), ("back", cnic_back)):
+            raw = await f.read() if f is not None else b""
+            if not raw:
+                if side not in have:
+                    raise HTTPException(status_code=400, detail=f"Please add a photo of the {side} of your CNIC.")
+                continue
+            if len(raw) > MAX_PHOTO_BYTES:
+                raise HTTPException(status_code=400, detail=f"CNIC {side} photo must be smaller than 8 MB.")
+            try:
+                uploads[side] = compress_id_photo(raw)
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"The CNIC {side} file is not a valid image.")
+        for side, img in uploads.items():
+            enc = encrypt_cnic(img, f"{shop_id}|{side}".encode())
+            cloud_db.db.market_shop_cnic.update_one(
+                {"shop_id": shop_id, "side": side},
+                {"$set": {"owner_id": payload.user_id, "nonce": enc["nonce"], "data": enc["data"],
+                          "content_type": "image/jpeg", "uploaded_at": _now()}},
+                upsert=True)
         fields = {
             "owner_id": payload.user_id,
             "owner_name": user.get("name", ""),
@@ -487,7 +559,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             cloud_db.db.market_shops.update_one({"_id": existing["_id"]}, {"$set": fields})
             shop = cloud_db.db.market_shops.find_one({"_id": existing["_id"]})
         else:
-            shop = {"shop_id": uuid.uuid4().hex[:12], "created_at": _now(), "is_demo": False, **fields}
+            shop = {"shop_id": shop_id, "created_at": _now(), "is_demo": False, **fields}
             cloud_db.db.market_shops.insert_one(shop)
         return svc.shop_json(shop)
 
@@ -509,6 +581,21 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             "demo_shops": sum(s["is_demo"] for s in shops),
         }
         return {"stats": stats, "shops": shops}
+
+    @router.get("/api/admin/market/shops/{shop_id}/cnic/{side}")
+    def admin_shop_cnic(shop_id: str, side: str, authorization: Optional[str] = Header(None)):
+        admin = require_admin(authorization)
+        if side not in CNIC_SIDES:
+            raise HTTPException(status_code=404, detail="Unknown side.")
+        doc = cloud_db.db.market_shop_cnic.find_one({"shop_id": shop_id, "side": side})
+        if not doc:
+            raise HTTPException(status_code=404, detail="No CNIC uploaded for this shop.")
+        data = decrypt_cnic(doc, f"{shop_id}|{side}".encode())
+        # audit trail: which admin looked at the ID, and when
+        cloud_db.db.market_shop_cnic.update_one({"_id": doc["_id"]},
+                                                {"$push": {"viewed_by": {"admin": admin, "at": _now()}}})
+        return Response(content=data, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store, private"})
 
     @router.post("/api/admin/market/shops/{shop_id}/status")
     def admin_shop_status(shop_id: str, payload: ShopStatusRequest, authorization: Optional[str] = Header(None)):

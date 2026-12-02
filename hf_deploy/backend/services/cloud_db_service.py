@@ -432,6 +432,12 @@ class CloudDBService:
         res = self.db.users.delete_one({"user_id": user_id})
         if res.deleted_count:
             self.db.scans.delete_many({"user_id": user_id})
+            # marketplace: shop, CNIC images, listings and their photos
+            ids = [d["listing_id"] for d in self.db.market_listings.find({"owner_id": user_id}, {"listing_id": 1})]
+            self.db.market_photos.delete_many({"listing_id": {"$in": ids}})
+            self.db.market_listings.delete_many({"owner_id": user_id})
+            self.db.market_shop_cnic.delete_many({"owner_id": user_id})
+            self.db.market_shops.delete_many({"owner_id": user_id})
         return res.deleted_count > 0
 
     def admin_stats(self, admin_emails) -> Dict[str, Any]:

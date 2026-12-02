@@ -172,6 +172,7 @@ class MarketShop {
   final DateTime? createdAt;
   final String ownerEmail; // admin only
   final String ownerName; // admin only
+  final List<String> cnicSides; // admin only: uploaded CNIC sides
 
   MarketShop({
     required this.id,
@@ -192,7 +193,10 @@ class MarketShop {
     required this.createdAt,
     required this.ownerEmail,
     required this.ownerName,
+    this.cnicSides = const [],
   });
+
+  bool get hasCnic => cnicSides.contains('front') && cnicSides.contains('back');
 
   factory MarketShop.fromJson(Map<String, dynamic> j) => MarketShop(
     id: j['shop_id'] ?? '',
@@ -213,6 +217,7 @@ class MarketShop {
     createdAt: DateTime.tryParse(j['created_at'] ?? '')?.toLocal(),
     ownerEmail: j['owner_email'] ?? '',
     ownerName: j['owner_name'] ?? '',
+    cnicSides: [for (final s in (j['cnic_sides'] as List? ?? const [])) '$s'],
   );
 }
 

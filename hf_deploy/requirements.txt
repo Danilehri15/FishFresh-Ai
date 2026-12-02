@@ -9,3 +9,4 @@ pymongo
 python-dotenv
 urllib3
 
+cryptography

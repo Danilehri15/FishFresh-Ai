@@ -188,18 +188,52 @@ class MarketplaceApiService {
     required String phone,
     required bool whatsapp,
     required String description,
-  }) async => MarketShop.fromJson(
-    await _post('/api/market/shops/apply', {
-      'user_id': userId,
-      'name': name,
-      'city': city,
-      'area': area,
-      'address': address,
-      'latitude': latitude,
-      'longitude': longitude,
-      'phone': phone,
-      'whatsapp': whatsapp,
-      'description': description,
-    }),
-  );
+    Uint8List? cnicFront,
+    Uint8List? cnicBack,
+  }) async {
+    final req =
+        http.MultipartRequest('POST', Uri.parse('$base/api/market/shops/apply'))
+          ..fields.addAll({
+            'user_id': userId,
+            'name': name,
+            'city': city,
+            'area': area,
+            'address': address,
+            'latitude': '$latitude',
+            'longitude': '$longitude',
+            'phone': phone,
+            'whatsapp': '$whatsapp',
+            'description': description,
+          });
+    if (cnicFront != null) {
+      req.files.add(
+        http.MultipartFile.fromBytes(
+          'cnic_front',
+          cnicFront,
+          filename: 'cnic_front.jpg',
+        ),
+      );
+    }
+    if (cnicBack != null) {
+      req.files.add(
+        http.MultipartFile.fromBytes(
+          'cnic_back',
+          cnicBack,
+          filename: 'cnic_back.jpg',
+        ),
+      );
+    }
+    try {
+      final streamed = await req.send().timeout(const Duration(seconds: 60));
+      return MarketShop.fromJson(
+        _decode(await http.Response.fromStream(streamed)),
+      );
+    } on MarketApiException {
+      rethrow;
+    } catch (_) {
+      throw MarketApiException(
+        'Could not reach the server. Please check your connection.',
+      );
+    }
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../data/models/market_models.dart';
@@ -387,13 +389,54 @@ class _AdminMarketTabState extends State<AdminMarketTab>
                   style: TextStyle(fontSize: 12, color: statusColor),
                 ),
               ),
+            if (!shop.isDemo)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      shop.hasCnic ? Icons.badge : Icons.report_gmailerrorred,
+                      size: 16,
+                      color: shop.hasCnic
+                          ? freshColor(context)
+                          : spoiledColor(context),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      shop.hasCnic
+                          ? 'CNIC on file (front + back)'
+                          : 'CNIC missing',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: shop.hasCnic
+                            ? freshColor(context)
+                            : spoiledColor(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 6),
             if (busy)
               const LinearProgressIndicator()
             else
               Wrap(
                 spacing: 8,
+                runSpacing: 6,
                 children: [
+                  if (shop.cnicSides.isNotEmpty)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => _CnicDialog(shop: shop),
+                      ),
+                      icon: const Icon(Icons.badge_outlined, size: 18),
+                      label: const Text('View CNIC'),
+                    ),
                   if (shop.status != 'approved')
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
@@ -513,6 +556,118 @@ class _AdminMarketTabState extends State<AdminMarketTab>
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+/// Shows a shop owner's CNIC (front + back), fetched with the admin token.
+/// The server decrypts it only for admins and logs every view.
+class _CnicDialog extends StatelessWidget {
+  final MarketShop shop;
+  const _CnicDialog({required this.shop});
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.badge, color: context.accentColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'CNIC: ${shop.ownerName.isEmpty ? shop.name : shop.ownerName}',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: context.headingColor,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Text(
+                '${shop.ownerEmail} · shop "${shop.name}". Confidential: use only to verify the owner.',
+                style: TextStyle(fontSize: 12, color: context.mutedText),
+              ),
+              const SizedBox(height: 12),
+              for (final side in const ['front', 'back']) ...[
+                Text(
+                  side == 'front' ? 'Front side' : 'Back side',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: context.textColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _CnicImage(shopId: shop.id, side: side),
+                const SizedBox(height: 14),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CnicImage extends StatefulWidget {
+  final String shopId;
+  final String side;
+  const _CnicImage({required this.shopId, required this.side});
+
+  @override
+  State<_CnicImage> createState() => _CnicImageState();
+}
+
+class _CnicImageState extends State<_CnicImage> {
+  late final Future<Uint8List> _bytes = AdminApiService.instance.fetchCnic(
+    widget.shopId,
+    widget.side,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 260,
+        width: double.infinity,
+        color: Colors.black,
+        child: FutureBuilder<Uint8List>(
+          future: _bytes,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Center(
+                child: Text(
+                  '${snap.error}',
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              );
+            }
+            if (!snap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            // Pinch / scroll to zoom in on the card details.
+            return InteractiveViewer(
+              maxScale: 5,
+              child: Image.memory(snap.data!, fit: BoxFit.contain),
+            );
+          },
+        ),
       ),
     );
   }

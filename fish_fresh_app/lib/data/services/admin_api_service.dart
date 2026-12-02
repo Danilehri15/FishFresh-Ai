@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,9 +69,9 @@ class AdminApiService {
   }
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (_token != null) 'Authorization': 'Bearer $_token',
-      };
+    'Content-Type': 'application/json',
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
 
   dynamic _decode(http.Response r) {
     Map<String, dynamic>? body;
@@ -98,12 +99,20 @@ class AdminApiService {
       _send(http.get(Uri.parse('$_base$path'), headers: _headers));
 
   Future<dynamic> _post(String path, [Map<String, dynamic>? body]) => _send(
-      http.post(Uri.parse('$_base$path'), headers: _headers, body: jsonEncode(body ?? {})));
+    http.post(
+      Uri.parse('$_base$path'),
+      headers: _headers,
+      body: jsonEncode(body ?? {}),
+    ),
+  );
 
   // ---------- auth ----------
 
   Future<void> loginWithPassword(String email, String password) async {
-    final res = await _post('/api/admin/login', {'email': email.trim(), 'password': password});
+    final res = await _post('/api/admin/login', {
+      'email': email.trim(),
+      'password': password,
+    });
     await _saveSession(res);
   }
 
@@ -121,7 +130,8 @@ class AdminApiService {
 
   // ---------- data ----------
 
-  Future<AdminStats> fetchStats() async => AdminStats.fromJson(await _get('/api/admin/stats'));
+  Future<AdminStats> fetchStats() async =>
+      AdminStats.fromJson(await _get('/api/admin/stats'));
 
   Future<List<AdminUser>> fetchUsers() async {
     final res = await _get('/api/admin/users');
@@ -141,13 +151,15 @@ class AdminApiService {
   Future<void> grantPremium(String userId, int days) =>
       _post('/api/admin/users/$userId/premium', {'days': days});
 
-  Future<void> revokePremium(String userId) => _post('/api/admin/users/$userId/revoke');
+  Future<void> revokePremium(String userId) =>
+      _post('/api/admin/users/$userId/revoke');
 
   Future<void> setDisabled(String userId, bool disabled) =>
       _post('/api/admin/users/$userId/disable', {'disabled': disabled});
 
-  Future<void> deleteUser(String userId) =>
-      _send(http.delete(Uri.parse('$_base/api/admin/users/$userId'), headers: _headers));
+  Future<void> deleteUser(String userId) => _send(
+    http.delete(Uri.parse('$_base/api/admin/users/$userId'), headers: _headers),
+  );
 
   // ---------- marketplace ----------
 
@@ -162,16 +174,47 @@ class AdminApiService {
   Future<List<(MarketListing, String)>> fetchMarketListings() async {
     final res = await _get('/api/admin/market/listings');
     return [
-      for (final l in res['listings'] as List) (MarketListing.fromJson(l), '${l['owner_email'] ?? ''}'),
+      for (final l in res['listings'] as List)
+        (MarketListing.fromJson(l), '${l['owner_email'] ?? ''}'),
     ];
   }
 
-  Future<void> setShopStatus(String shopId, String status, {String reason = ''}) =>
-      _post('/api/admin/market/shops/$shopId/status', {'status': status, 'reason': reason});
+  Future<void> setShopStatus(
+    String shopId,
+    String status, {
+    String reason = '',
+  }) => _post('/api/admin/market/shops/$shopId/status', {
+    'status': status,
+    'reason': reason,
+  });
 
-  Future<void> removeListing(String listingId) =>
-      _send(http.delete(Uri.parse('$_base/api/admin/market/listings/$listingId'), headers: _headers));
+  Future<void> removeListing(String listingId) => _send(
+    http.delete(
+      Uri.parse('$_base/api/admin/market/listings/$listingId'),
+      headers: _headers,
+    ),
+  );
+
+  /// The shop owner's CNIC photo (side: front | back). Only admins can fetch it.
+  Future<Uint8List> fetchCnic(String shopId, String side) async {
+    try {
+      final r = await http
+          .get(
+            Uri.parse('$_base/api/admin/market/shops/$shopId/cnic/$side'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 60));
+      if (r.statusCode == 200) return r.bodyBytes;
+      _decode(r); // throws with the server's message
+      throw AdminApiException('Could not load the CNIC.');
+    } on AdminApiException {
+      rethrow;
+    } catch (e) {
+      throw AdminApiException('Connection error: $e');
+    }
+  }
 
   /// action: "reset" (re-create the Islamabad demo shops) or "remove".
-  Future<void> demoData(String action) => _post('/api/admin/market/demo?action=$action');
+  Future<void> demoData(String action) =>
+      _post('/api/admin/market/demo?action=$action');
 }
