@@ -1,0 +1,673 @@
+"""Fish marketplace: anyone can list fish; opening a shop needs admin approval.
+
+Buyers contact sellers directly (call / WhatsApp) - there is no in-app ordering.
+A listing photo can be sent to the AI ("Verify freshness with AI"), which stores
+the species, freshness and shelf-life result as a badge on the listing.
+
+Premium subscribers: featured listings (shown first), 20 active listings instead
+of 3, and listings stay up 7 days instead of 3.
+
+Collections: market_shops, market_listings, market_photos.
+"""
+import io
+import re
+import threading
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import Response
+from PIL import Image
+from pydantic import BaseModel
+
+from backend.services.ai_engine import SPECIES_METADATA_MAP
+from backend.services.market_price_service import MARKET_DATA
+
+CITIES = ["Islamabad", "Rawalpindi", "Lahore", "Karachi"]
+CITY_PRICE_KEY = {"islamabad": "islamabad_market_pkr", "rawalpindi": "islamabad_market_pkr",
+                  "lahore": "lahore_market_pkr", "karachi": "karachi_harbour_pkr"}
+FREE_ACTIVE_LISTINGS = 3
+PREMIUM_ACTIVE_LISTINGS = 20
+FREE_LISTING_DAYS = 3
+PREMIUM_LISTING_DAYS = 7
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+DEMO_DIR = Path(__file__).resolve().parent.parent / "marketplace_demo"
+PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{8,16}$")
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _utc(dt):
+    if isinstance(dt, datetime) and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _iso(dt):
+    dt = _utc(dt)
+    return dt.isoformat() if isinstance(dt, datetime) else None
+
+
+def species_name(key: str) -> str:
+    if key == "other":
+        return "Other fish"
+    return SPECIES_METADATA_MAP.get(key, {}).get("display_name", key.replace("_", " ").title())
+
+
+def price_check(species: str, city: str, price: float) -> Optional[Dict[str, Any]]:
+    """Compare an asking price with the live market data for that species and city."""
+    item = next((m for m in MARKET_DATA if m["species_id"] == species), None)
+    if not item:
+        return None
+    lo, hi = item["fair_price_min"], item["fair_price_max"]
+    market = item.get(CITY_PRICE_KEY.get(city.lower(), "islamabad_market_pkr"), item["retail_avg_pkr"])
+    if price < lo:
+        label, level = "Great deal", "good"
+    elif price <= hi:
+        label, level = "Fair price", "fair"
+    else:
+        label, level = "Above market", "high"
+    return {"label": label, "level": level, "fair_min": lo, "fair_max": hi, "market_price": market}
+
+
+def compress_photo(data: bytes) -> bytes:
+    with Image.open(io.BytesIO(data)) as im:
+        im = im.convert("RGB")
+        im.thumbnail((800, 800))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=82)
+        return buf.getvalue()
+
+
+def ai_check_from_prediction(result: Dict[str, Any], listed_species: str) -> Dict[str, Any]:
+    """Turn AIEngine.predict() output into the badge stored on a listing."""
+    if result.get("status") != "SUCCESS":
+        return {"status": "not_fish", "checked_at": _now(),
+                "message": "Our AI could not find a clear whole fish in this photo."}
+    sd, fd = result["species_detection"], result["freshness_detection"]
+    sl = result.get("shelf_life_estimation") or {}
+    fresh_pct = float(fd["freshness_probability"]) * 100
+    unknown = bool(sd.get("is_unknown_species"))
+    return {
+        "status": "verified",
+        "checked_at": _now(),
+        "species": sd["predicted_species"],
+        "species_name": "Unknown species" if unknown else sd["display_name"],
+        "species_confidence": sd["confidence_percent"],
+        "unknown_species": unknown,
+        "species_match": (not unknown) and listed_species in (sd["predicted_species"], "other"),
+        "freshness": fd["status"],
+        "fresh_score": round(float(fresh_pct), 1),
+        "shelf_life_days": sl.get("storage_refrigerated_days"),
+        "quality_grade": fd.get("quality_grade", ""),
+    }
+
+
+class ShopApplyRequest(BaseModel):
+    user_id: str
+    name: str
+    city: str
+    area: str
+    address: str = ""
+    latitude: float
+    longitude: float
+    phone: str
+    whatsapp: bool = True
+    description: str = ""
+
+
+class UserOnlyRequest(BaseModel):
+    user_id: str
+
+
+class ListingStatusRequest(BaseModel):
+    user_id: str
+    status: str  # active | sold | removed
+
+
+class ShopStatusRequest(BaseModel):
+    status: str  # approved | rejected | suspended
+    reason: str = ""
+
+
+class MarketplaceService:
+    def __init__(self, cloud_db, ai_engine):
+        self.cloud_db = cloud_db
+        self.ai = ai_engine
+        self._ai_lock = threading.Lock()
+
+    @property
+    def db(self):
+        return self.cloud_db.db
+
+    def ensure_indexes(self):
+        try:
+            self.db.market_listings.create_index("listing_id", unique=True)
+            self.db.market_listings.create_index([("status", 1), ("city", 1)])
+            self.db.market_shops.create_index("shop_id", unique=True)
+            self.db.market_photos.create_index("listing_id", unique=True)
+        except Exception as e:
+            print(f"[Market] index notice: {e}")
+
+    # ---------- helpers ----------
+
+    def require_db(self):
+        if self.db is None:
+            raise HTTPException(status_code=503, detail="Marketplace is offline (database not connected).")
+
+    def require_user(self, user_id: str) -> Dict[str, Any]:
+        self.require_db()
+        user = self.db.users.find_one({"user_id": user_id}) if user_id else None
+        if not user:
+            raise HTTPException(status_code=401, detail="Please log in to use the marketplace.")
+        if user.get("disabled"):
+            raise HTTPException(status_code=403, detail="This account has been disabled by an administrator.")
+        return user
+
+    def is_premium(self, user_id: str) -> bool:
+        info = self.cloud_db.get_effective_plan(user_id)
+        return bool(info and info["plan"] == "PREMIUM")
+
+    def limits(self, user_id: str) -> Dict[str, Any]:
+        premium = self.is_premium(user_id)
+        return {
+            "premium": premium,
+            "max_active": PREMIUM_ACTIVE_LISTINGS if premium else FREE_ACTIVE_LISTINGS,
+            "listing_days": PREMIUM_LISTING_DAYS if premium else FREE_LISTING_DAYS,
+            "active": self.db.market_listings.count_documents(
+                {"owner_id": user_id, "status": "active", "expires_at": {"$gt": _now()}}),
+        }
+
+    def _active_filter(self) -> Dict[str, Any]:
+        return {"status": "active", "$or": [{"expires_at": None}, {"expires_at": {"$gt": _now()}}]}
+
+    def listing_json(self, d: Dict[str, Any], viewer: Optional[str] = None) -> Dict[str, Any]:
+        ai = d.get("ai_check")
+        if ai:
+            ai = {**ai, "checked_at": _iso(ai.get("checked_at"))}
+        expires = _utc(d.get("expires_at"))
+        status = d.get("status", "active")
+        if status == "active" and expires and expires <= _now():
+            status = "expired"
+        return {
+            "listing_id": d["listing_id"],
+            "species": d["species"],
+            "species_name": species_name(d["species"]),
+            "title": d.get("title") or species_name(d["species"]),
+            "price_per_kg": d["price_per_kg"],
+            "quantity_kg": d["quantity_kg"],
+            "city": d["city"],
+            "area": d.get("area", ""),
+            "phone": d.get("phone", ""),
+            "whatsapp": d.get("whatsapp", False),
+            "description": d.get("description", ""),
+            "seller_name": d.get("seller_name", ""),
+            "shop_id": d.get("shop_id"),
+            "shop_name": d.get("shop_name"),
+            "featured": bool(d.get("featured")),
+            "is_demo": bool(d.get("is_demo")),
+            "status": status,
+            "created_at": _iso(d.get("created_at")),
+            "expires_at": _iso(expires),
+            "photo_url": f"/api/market/listings/{d['listing_id']}/photo",
+            "ai_check": ai,
+            "price_check": price_check(d["species"], d["city"], d["price_per_kg"]),
+            "is_mine": bool(viewer) and d.get("owner_id") == viewer,
+        }
+
+    def shop_json(self, s: Dict[str, Any], admin: bool = False) -> Dict[str, Any]:
+        out = {
+            "shop_id": s["shop_id"],
+            "name": s["name"],
+            "city": s["city"],
+            "area": s.get("area", ""),
+            "address": s.get("address", ""),
+            "latitude": s["latitude"],
+            "longitude": s["longitude"],
+            "phone": s.get("phone", ""),
+            "whatsapp": s.get("whatsapp", False),
+            "description": s.get("description", ""),
+            "status": s.get("status", "pending"),
+            "is_demo": bool(s.get("is_demo")),
+            "premium": bool(s.get("premium")) or (bool(s.get("owner_id")) and not s.get("is_demo")
+                                                    and self.is_premium(s["owner_id"])),
+            "created_at": _iso(s.get("created_at")),
+            "reviewed_at": _iso(s.get("reviewed_at")),
+            "reject_reason": s.get("reject_reason", ""),
+            "active_listings": self.db.market_listings.count_documents(
+                {**self._active_filter(), "shop_id": s["shop_id"]}),
+        }
+        if admin:
+            owner = self.db.users.find_one({"user_id": s.get("owner_id")}, {"email": 1, "name": 1}) or {}
+            out["owner_email"] = owner.get("email", "demo" if s.get("is_demo") else "")
+            out["owner_name"] = owner.get("name", "")
+            out["reviewed_by"] = s.get("reviewed_by", "")
+        return out
+
+    def run_ai_check(self, listing: Dict[str, Any]) -> Dict[str, Any]:
+        photo = self.photo_bytes(listing)
+        if not photo:
+            raise HTTPException(status_code=400, detail="This listing has no photo to check.")
+        with self._ai_lock:  # TensorFlow models are shared; one check at a time
+            result = self.ai.predict(photo, filename=f"{listing['listing_id']}.jpg")
+        check = ai_check_from_prediction(result, listing["species"])
+        self.db.market_listings.update_one({"listing_id": listing["listing_id"]},
+                                           {"$set": {"ai_check": check}})
+        return check
+
+    def photo_bytes(self, listing: Dict[str, Any]) -> Optional[bytes]:
+        if listing.get("demo_photo"):
+            p = DEMO_DIR / listing["demo_photo"]
+            return p.read_bytes() if p.exists() else None
+        doc = self.db.market_photos.find_one({"listing_id": listing["listing_id"]})
+        return bytes(doc["data"]) if doc else None
+
+
+def build_marketplace_router(cloud_db, ai_engine, require_admin):
+    svc = MarketplaceService(cloud_db, ai_engine)
+    router = APIRouter(tags=["marketplace"])
+
+    # ---------------- public ----------------
+
+    @router.get("/api/market/meta")
+    def market_meta():
+        return {
+            "cities": CITIES,
+            "species": [{"id": k, "name": species_name(k)} for k in SPECIES_METADATA_MAP] +
+                       [{"id": "other", "name": "Other fish"}],
+            "free_active_listings": FREE_ACTIVE_LISTINGS,
+            "premium_active_listings": PREMIUM_ACTIVE_LISTINGS,
+            "free_listing_days": FREE_LISTING_DAYS,
+            "premium_listing_days": PREMIUM_LISTING_DAYS,
+        }
+
+    @router.get("/api/market/listings")
+    def list_listings(city: str = "all", species: str = "all", verified_only: bool = False,
+                      sort: str = "featured", user_id: str = "", shop_id: str = ""):
+        svc.require_db()
+        q = svc._active_filter()
+        if city != "all":
+            q["city"] = city
+        if species != "all":
+            q["species"] = species
+        if verified_only:
+            q["ai_check.status"] = "verified"
+        if shop_id:
+            q["shop_id"] = shop_id
+        docs = list(cloud_db.db.market_listings.find(q).sort("created_at", -1).limit(300))
+        if sort == "price_low":
+            docs.sort(key=lambda d: d["price_per_kg"])
+        elif sort == "price_high":
+            docs.sort(key=lambda d: -d["price_per_kg"])
+        elif sort == "freshest":
+            docs.sort(key=lambda d: -((d.get("ai_check") or {}).get("fresh_score") or -1))
+        elif sort == "featured":  # Premium sellers first, newest first within each group
+            docs.sort(key=lambda d: not d.get("featured"))
+        items = [svc.listing_json(d, user_id) for d in docs]
+        return {"total": len(items), "listings": items}
+
+    @router.get("/api/market/listings/{listing_id}")
+    def get_listing(listing_id: str, user_id: str = ""):
+        svc.require_db()
+        d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
+        if not d or d.get("status") == "removed":
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        cloud_db.db.market_listings.update_one({"listing_id": listing_id}, {"$inc": {"views": 1}})
+        return svc.listing_json(d, user_id)
+
+    @router.get("/api/market/listings/{listing_id}/photo")
+    def listing_photo(listing_id: str):
+        svc.require_db()
+        d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
+        data = svc.photo_bytes(d) if d else None
+        if not data:
+            raise HTTPException(status_code=404, detail="No photo.")
+        return Response(content=data, media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+    @router.get("/api/market/shops")
+    def list_shops(city: str = "all"):
+        svc.require_db()
+        q: Dict[str, Any] = {"status": "approved"}
+        if city != "all":
+            q["city"] = city
+        shops = [svc.shop_json(s) for s in cloud_db.db.market_shops.find(q)]
+        shops.sort(key=lambda s: (not s["premium"], s["name"]))
+        return {"total": len(shops), "shops": shops}
+
+    @router.get("/api/market/shops/{shop_id}")
+    def get_shop(shop_id: str, user_id: str = ""):
+        svc.require_db()
+        s = cloud_db.db.market_shops.find_one({"shop_id": shop_id})
+        if not s or (s.get("status") != "approved" and s.get("owner_id") != user_id):
+            raise HTTPException(status_code=404, detail="Shop not found.")
+        docs = cloud_db.db.market_listings.find({**svc._active_filter(), "shop_id": shop_id}).sort("created_at", -1)
+        return {"shop": svc.shop_json(s), "listings": [svc.listing_json(d, user_id) for d in docs]}
+
+    # ---------------- sellers ----------------
+
+    @router.post("/api/market/listings")
+    async def create_listing(
+        user_id: str = Form(...), species: str = Form(...), price_per_kg: float = Form(...),
+        quantity_kg: float = Form(...), city: str = Form(...), area: str = Form(""),
+        phone: str = Form(...), whatsapp: bool = Form(True), description: str = Form(""),
+        verify_with_ai: bool = Form(False), file: UploadFile = File(...),
+    ):
+        user = svc.require_user(user_id)
+        if species != "other" and species not in SPECIES_METADATA_MAP:
+            raise HTTPException(status_code=400, detail="Unknown species.")
+        if city not in CITIES:
+            raise HTTPException(status_code=400, detail="Please choose a supported city.")
+        if not 50 <= price_per_kg <= 20000:
+            raise HTTPException(status_code=400, detail="Price must be between Rs. 50 and Rs. 20,000 per kg.")
+        if not 0.5 <= quantity_kg <= 2000:
+            raise HTTPException(status_code=400, detail="Quantity must be between 0.5 and 2,000 kg.")
+        phone = phone.strip()
+        if not PHONE_RE.match(phone):
+            raise HTTPException(status_code=400, detail="Please enter a valid phone number, e.g. 0300 1234567.")
+        lim = svc.limits(user_id)
+        if lim["active"] >= lim["max_active"]:
+            more = "" if lim["premium"] else " Upgrade to Premium for up to 20 active listings."
+            raise HTTPException(status_code=403,
+                                detail=f"You already have {lim['active']} active listings (limit {lim['max_active']}).{more}")
+        raw = await file.read()
+        if not raw or len(raw) > MAX_PHOTO_BYTES:
+            raise HTTPException(status_code=400, detail="Please attach a photo smaller than 8 MB.")
+        try:
+            photo = compress_photo(raw)
+        except Exception:
+            raise HTTPException(status_code=400, detail="That file is not a valid image.")
+
+        shop = cloud_db.db.market_shops.find_one({"owner_id": user_id, "status": "approved"})
+        now = _now()
+        doc = {
+            "listing_id": uuid.uuid4().hex[:12],
+            "owner_id": user_id,
+            "seller_name": shop["name"] if shop else user.get("name", "Seller"),
+            "shop_id": shop["shop_id"] if shop else None,
+            "shop_name": shop["name"] if shop else None,
+            "species": species,
+            "price_per_kg": round(float(price_per_kg)),
+            "quantity_kg": round(float(quantity_kg), 1),
+            "city": city,
+            "area": area.strip()[:60],
+            "phone": phone,
+            "whatsapp": bool(whatsapp),
+            "description": description.strip()[:300],
+            "featured": lim["premium"],
+            "is_demo": False,
+            "status": "active",
+            "created_at": now,
+            "expires_at": now + timedelta(days=lim["listing_days"]),
+            "ai_check": None,
+            "views": 0,
+        }
+        cloud_db.db.market_listings.insert_one(doc)
+        cloud_db.db.market_photos.insert_one({"listing_id": doc["listing_id"], "data": photo,
+                                              "content_type": "image/jpeg"})
+        if verify_with_ai:
+            doc["ai_check"] = svc.run_ai_check(doc)
+        return svc.listing_json(doc, user_id)
+
+    @router.post("/api/market/listings/{listing_id}/ai-check")
+    def verify_listing(listing_id: str, payload: UserOnlyRequest):
+        svc.require_user(payload.user_id)
+        d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
+        if not d or d.get("owner_id") != payload.user_id:
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        svc.run_ai_check(d)
+        return svc.listing_json(cloud_db.db.market_listings.find_one({"listing_id": listing_id}), payload.user_id)
+
+    @router.post("/api/market/listings/{listing_id}/status")
+    def set_listing_status(listing_id: str, payload: ListingStatusRequest):
+        svc.require_user(payload.user_id)
+        if payload.status not in ("active", "sold", "removed"):
+            raise HTTPException(status_code=400, detail="Invalid status.")
+        d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
+        if not d or d.get("owner_id") != payload.user_id:
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        update: Dict[str, Any] = {"status": payload.status}
+        if payload.status == "active":  # relist: fresh expiry, counts against the limit
+            lim = svc.limits(payload.user_id)
+            if lim["active"] >= lim["max_active"]:
+                raise HTTPException(status_code=403, detail=f"Active listing limit reached ({lim['max_active']}).")
+            update["expires_at"] = _now() + timedelta(days=lim["listing_days"])
+            update["featured"] = lim["premium"]
+        cloud_db.db.market_listings.update_one({"listing_id": listing_id}, {"$set": update})
+        return {"success": True, "status": payload.status}
+
+    @router.get("/api/market/my")
+    def my_market(user_id: str):
+        svc.require_user(user_id)
+        shop = cloud_db.db.market_shops.find_one({"owner_id": user_id})
+        docs = cloud_db.db.market_listings.find({"owner_id": user_id, "status": {"$ne": "removed"}}) \
+            .sort("created_at", -1).limit(100)
+        return {"shop": svc.shop_json(shop) if shop else None,
+                "listings": [svc.listing_json(d, user_id) for d in docs],
+                "limits": svc.limits(user_id)}
+
+    @router.post("/api/market/shops/apply")
+    def apply_shop(payload: ShopApplyRequest):
+        user = svc.require_user(payload.user_id)
+        name = payload.name.strip()
+        if len(name) < 3:
+            raise HTTPException(status_code=400, detail="Shop name is too short.")
+        if payload.city not in CITIES:
+            raise HTTPException(status_code=400, detail="Please choose a supported city.")
+        if not payload.area.strip():
+            raise HTTPException(status_code=400, detail="Please enter the shop's area / market.")
+        if not PHONE_RE.match(payload.phone.strip()):
+            raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
+        if not (23 <= payload.latitude <= 37.5 and 60 <= payload.longitude <= 78):
+            raise HTTPException(status_code=400, detail="Please set the shop location on the map (Pakistan).")
+        existing = cloud_db.db.market_shops.find_one({"owner_id": payload.user_id})
+        if existing and existing.get("status") in ("approved", "suspended"):
+            raise HTTPException(status_code=409, detail="You already have a shop on Fish Fresh.")
+        fields = {
+            "owner_id": payload.user_id,
+            "owner_name": user.get("name", ""),
+            "name": name[:60],
+            "city": payload.city,
+            "area": payload.area.strip()[:60],
+            "address": payload.address.strip()[:150],
+            "latitude": payload.latitude,
+            "longitude": payload.longitude,
+            "phone": payload.phone.strip(),
+            "whatsapp": payload.whatsapp,
+            "description": payload.description.strip()[:300],
+            "status": "pending",
+            "reject_reason": "",
+            "submitted_at": _now(),
+        }
+        if existing:
+            cloud_db.db.market_shops.update_one({"_id": existing["_id"]}, {"$set": fields})
+            shop = cloud_db.db.market_shops.find_one({"_id": existing["_id"]})
+        else:
+            shop = {"shop_id": uuid.uuid4().hex[:12], "created_at": _now(), "is_demo": False, **fields}
+            cloud_db.db.market_shops.insert_one(shop)
+        return svc.shop_json(shop)
+
+    # ---------------- admin ----------------
+
+    @router.get("/api/admin/market/shops")
+    def admin_shops(authorization: Optional[str] = Header(None)):
+        require_admin(authorization)
+        shops = [svc.shop_json(s, admin=True) for s in cloud_db.db.market_shops.find().sort("created_at", -1)]
+        order = {"pending": 0, "approved": 1, "suspended": 2, "rejected": 3}
+        shops.sort(key=lambda s: order.get(s["status"], 9))
+        listings = cloud_db.db.market_listings
+        stats = {
+            "pending_shops": sum(s["status"] == "pending" for s in shops),
+            "approved_shops": sum(s["status"] == "approved" for s in shops),
+            "active_listings": listings.count_documents(svc._active_filter()),
+            "ai_verified_listings": listings.count_documents({**svc._active_filter(), "ai_check.status": "verified"}),
+            "sellers": len(listings.distinct("owner_id", {"is_demo": False})),
+            "demo_shops": sum(s["is_demo"] for s in shops),
+        }
+        return {"stats": stats, "shops": shops}
+
+    @router.post("/api/admin/market/shops/{shop_id}/status")
+    def admin_shop_status(shop_id: str, payload: ShopStatusRequest, authorization: Optional[str] = Header(None)):
+        admin = require_admin(authorization)
+        if payload.status not in ("approved", "rejected", "suspended"):
+            raise HTTPException(status_code=400, detail="Invalid status.")
+        s = cloud_db.db.market_shops.find_one({"shop_id": shop_id})
+        if not s:
+            raise HTTPException(status_code=404, detail="Shop not found.")
+        cloud_db.db.market_shops.update_one({"shop_id": shop_id}, {"$set": {
+            "status": payload.status, "reviewed_at": _now(), "reviewed_by": admin,
+            "reject_reason": payload.reason.strip()[:200] if payload.status != "approved" else ""}})
+        if payload.status == "approved" and s.get("owner_id"):
+            # the owner's existing listings now appear under the shop
+            cloud_db.db.market_listings.update_many(
+                {"owner_id": s["owner_id"]},
+                {"$set": {"shop_id": shop_id, "shop_name": s["name"], "seller_name": s["name"]}})
+        elif s.get("owner_id"):
+            cloud_db.db.market_listings.update_many({"shop_id": shop_id}, {"$set": {"shop_id": None, "shop_name": None}})
+        return {"success": True, "status": payload.status}
+
+    @router.get("/api/admin/market/listings")
+    def admin_listings(authorization: Optional[str] = Header(None)):
+        require_admin(authorization)
+        docs = cloud_db.db.market_listings.find({"status": {"$ne": "removed"}}).sort("created_at", -1).limit(300)
+        out = []
+        for d in docs:
+            j = svc.listing_json(d)
+            owner = cloud_db.db.users.find_one({"user_id": d.get("owner_id")}, {"email": 1}) or {}
+            j["owner_email"] = owner.get("email", "demo" if d.get("is_demo") else "")
+            out.append(j)
+        return {"total": len(out), "listings": out}
+
+    @router.delete("/api/admin/market/listings/{listing_id}")
+    def admin_remove_listing(listing_id: str, authorization: Optional[str] = Header(None)):
+        admin = require_admin(authorization)
+        r = cloud_db.db.market_listings.update_one({"listing_id": listing_id},
+                                                   {"$set": {"status": "removed", "removed_by": admin}})
+        if not r.matched_count:
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        return {"success": True}
+
+    @router.post("/api/admin/market/demo")
+    def admin_demo(action: str = Query(..., pattern="^(reset|remove)$"), authorization: Optional[str] = Header(None)):
+        require_admin(authorization)
+        removed = remove_demo(cloud_db)
+        added = seed_demo(svc) if action == "reset" else 0
+        return {"success": True, "removed": removed, "added": added}
+
+    return router, svc
+
+
+# ------------------------------------------------------------------ demo data
+
+DEMO_SHOPS = [
+    # name, area, address, lat, lng, premium, description
+    ("Karachi Company Fish Corner", "G-9 Markaz", "Karachi Company, G-9 Markaz", 33.6946, 73.0297, True,
+     "Daily fresh river and sea fish, cleaned and cut to order."),
+    ("F-10 Seafood Hub", "F-10 Markaz", "Main Double Road, F-10 Markaz", 33.6957, 73.0137, True,
+     "Imported salmon and Arabian Sea fish, delivered chilled."),
+    ("Blue Area Fresh Catch", "Blue Area", "Jinnah Avenue, Blue Area", 33.7096, 73.0590, False,
+     "Office-lunch favourite: fried fish and fresh fillets."),
+    ("I-8 Machli Ghar", "I-8 Markaz", "Commercial Area, I-8 Markaz", 33.6681, 73.0757, False,
+     "Family fish shop since 2009. Rohu and Sulemani every morning."),
+    ("G-11 River Fish Point", "G-11 Markaz", "G-11 Markaz, Islamabad", 33.6684, 72.9968, False,
+     "Farm-fresh Rohu, Silver Carp and Tilapia from Punjab fish farms."),
+    ("Jinnah Super Fish Market", "F-7 Markaz", "Jinnah Super Market, F-7", 33.7215, 73.0560, True,
+     "Premium Pomfret, Salmon and party orders."),
+    ("I-11 Mandi Fish Wholesale", "I-11 Sabzi Mandi", "Fish Section, Sabzi Mandi I-11", 33.6455, 73.0270, False,
+     "Wholesale rates for hotels and restaurants. Minimum 5 kg."),
+    ("E-11 Sea Fresh", "E-11 Markaz", "E-11/2 Markaz", 33.6990, 72.9780, False,
+     "Small family shop, fresh anchovies and horse mackerel."),
+    ("Aabpara Fish House", "Aabpara Market", "Aabpara Market, G-6", 33.7068, 73.0880, False,
+     "Old Aabpara fish house: fresh and fried fish daily."),
+    ("Bahria Town Fish Hub", "Bahria Town Phase 4", "Civic Center, Bahria Town Phase 4", 33.5267, 73.1188, True,
+     "Home delivery across Bahria Town and DHA."),
+    ("DHA Phase 2 Fish Mart", "DHA Phase 2", "Sector A Commercial, DHA Phase 2", 33.5254, 73.1563, False,
+     "Clean, packed fish ready for the freezer."),
+]
+
+# shop index, species, price/kg, kg, photo, run AI check, description
+DEMO_LISTINGS = [
+    (0, "rohu", 780, 40, "rohu_1.jpg", True, "Fresh Rohu from Head Marala, 1-2 kg each."),
+    (0, "sulemani", 900, 15, "sulemani_1.jpg", True, "Sulemani from Karachi, arrived this morning."),
+    (1, "salmon", 3000, 8, "salmon_2.jpg", True, "Imported Norwegian salmon, whole fish."),
+    (1, "pomfret", 1750, 12, "pomfret_1.jpg", True, "Silver pomfret, medium size."),
+    (2, "tilapia", 580, 20, "tilapia_1.jpg", True, "Farm tilapia, cleaned free."),
+    (2, "rohu", 950, 10, "rohu_2.jpg", False, "Large Rohu, 3 kg plus."),
+    (3, "rohu", 760, 30, "rohu_2.jpg", True, "Rohu, cut and cleaned on the spot."),
+    (3, "sulemani", 880, 10, "sulemani_1.jpg", False, "Fresh Sulemani, limited stock."),
+    (4, "sufaid_rohu", 600, 35, "sufaid_rohu_1.jpg", True, "Silver carp (Sufaid Rohu) straight from the farm."),
+    (4, "tilapia", 560, 25, "tilapia_1.jpg", False, "Tilapia, 400-600 g each."),
+    (5, "pomfret", 1850, 6, "pomfret_2.jpg", True, "Big pomfret for BBQ."),
+    (5, "salmon", 3400, 5, "salmon_2.jpg", True, "Salmon steaks or whole fish."),
+    (6, "rohu", 690, 200, "rohu_1.jpg", True, "Wholesale Rohu, minimum 5 kg."),
+    (6, "sufaid_rohu", 520, 150, "sufaid_rohu_1.jpg", False, "Wholesale silver carp."),
+    (6, "tilapia", 470, 120, "tilapia_1.jpg", True, "Wholesale tilapia for restaurants."),
+    (7, "anchovy", 480, 15, "anchovy_1.jpg", True, "Fresh anchovies, great for frying."),
+    (7, "horsemackerel", 700, 12, "horsemackerel_2.jpg", True, "Horse mackerel from Gwadar."),
+    (8, "rohu", 820, 18, "rohu_1.jpg", False, "Rohu for fried fish."),
+    (8, "anchovy", 520, 10, "anchovy_2.jpg", True, "Small anchovies, cleaned."),
+    (9, "pomfret", 1900, 8, "pomfret_1.jpg", True, "Pomfret, home delivery in Bahria."),
+    (9, "salmon", 3250, 4, "salmon_2.jpg", False, "Salmon fillets on order."),
+    (10, "horsemackerel", 760, 10, "horsemackerel_2.jpg", True, "Packed horse mackerel, 1 kg packs."),
+    (10, "sulemani", 990, 8, "sulemani_1.jpg", True, "Sulemani, cleaned and packed."),
+]
+
+
+def remove_demo(cloud_db) -> int:
+    if cloud_db.db is None:
+        return 0
+    n = cloud_db.db.market_shops.delete_many({"is_demo": True}).deleted_count
+    cloud_db.db.market_listings.delete_many({"is_demo": True})
+    return n
+
+
+def seed_demo(svc: MarketplaceService) -> int:
+    """Insert the Islamabad demo shops and listings. Contact details are placeholders."""
+    db = svc.db
+    now = _now()
+    shop_ids = []
+    for k, (name, area, address, lat, lng, premium, desc) in enumerate(DEMO_SHOPS):
+        sid = f"demo{k + 1:02d}"
+        shop_ids.append((sid, name))
+        db.market_shops.insert_one({
+            "shop_id": sid, "owner_id": None, "name": name, "city": "Islamabad", "area": area,
+            "address": address, "latitude": lat, "longitude": lng,
+            "phone": f"0300 0000{k + 1:03d}", "whatsapp": True, "description": desc,
+            "status": "approved", "is_demo": True, "premium": premium,
+            "created_at": now - timedelta(days=30 - k), "reviewed_at": now - timedelta(days=29 - k),
+            "reviewed_by": "demo data",
+        })
+    for k, (si, species, price, kg, photo, verify, desc) in enumerate(DEMO_LISTINGS):
+        sid, sname = shop_ids[si]
+        doc = {
+            "listing_id": f"demo{k + 1:03d}", "owner_id": None, "seller_name": sname,
+            "shop_id": sid, "shop_name": sname, "species": species, "price_per_kg": price,
+            "quantity_kg": kg, "city": "Islamabad", "area": DEMO_SHOPS[si][1],
+            "phone": f"0300 0000{si + 1:03d}", "whatsapp": True, "description": desc,
+            "featured": DEMO_SHOPS[si][5], "is_demo": True, "status": "active",
+            "created_at": now - timedelta(hours=2 + 3 * k), "expires_at": None,
+            "demo_photo": photo, "ai_check": None, "views": 0,
+        }
+        db.market_listings.insert_one(doc)
+        if verify and svc.ai is not None:
+            try:
+                svc.run_ai_check(doc)  # real model result, not made up
+            except Exception as e:
+                print(f"[Market] demo AI check failed for {doc['listing_id']}: {e}")
+    print(f"[Market] Seeded {len(DEMO_SHOPS)} demo shops and {len(DEMO_LISTINGS)} demo listings (Islamabad)")
+    return len(DEMO_SHOPS)
+
+
+def seed_demo_if_empty(svc: MarketplaceService):
+    if svc.db is None:
+        return
+    try:
+        svc.ensure_indexes()
+        if svc.db.market_shops.count_documents({"is_demo": True}) == 0:
+            seed_demo(svc)
+    except Exception as e:
+        print(f"[Market] demo seed notice: {e}")

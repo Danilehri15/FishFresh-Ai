@@ -5,6 +5,10 @@ import 'package:latlong2/latlong.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/models/heatmap_model.dart';
 import '../../core/theme.dart';
+import '../../../data/models/market_models.dart';
+import '../../../data/services/marketplace_api_service.dart';
+import '../marketplace/market_widgets.dart' show goldColor;
+import '../marketplace/shop_view.dart';
 
 class HeatmapView extends StatefulWidget {
   const HeatmapView({super.key});
@@ -19,6 +23,8 @@ class _HeatmapViewState extends State<HeatmapView> {
   bool _isLoading = true;
   String _selectedCity = 'all';
   List<MarketHeatmapPoint> _heatmapData = [];
+  List<MarketShop> _shops = []; // approved marketplace shops
+  bool _showShops = true;
 
   int _totalScans = 0;
   int _recommendedCount = 0;
@@ -46,6 +52,10 @@ class _HeatmapViewState extends State<HeatmapView> {
         city: _selectedCity,
       );
       final avoid = await _apiService.fetchAvoidMarkets(city: _selectedCity);
+      List<MarketShop> shops = [];
+      try {
+        shops = await MarketplaceApiService.instance.fetchShops(city: _selectedCity);
+      } catch (_) {} // the heatmap still works if the marketplace is offline
 
       int total = 0;
       for (var point in data) {
@@ -57,11 +67,60 @@ class _HeatmapViewState extends State<HeatmapView> {
         _totalScans = total;
         _recommendedCount = recommended.length;
         _avoidCount = avoid.length;
+        _shops = shops;
         _isLoading = false;
       });
     } catch (e) {
       setState(() => _isLoading = false);
     }
+  }
+
+  void _showShopDetails(MarketShop shop) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.storefront, color: shop.premium ? goldColor : Colors.blue, size: 30),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(shop.name,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  ),
+                  const Icon(Icons.verified, color: Colors.blue, size: 20),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text('${shop.area}, ${shop.city} · ${shop.activeListings} fish listed'
+                  '${shop.premium ? ' · Premium seller' : ''}${shop.isDemo ? ' · demo' : ''}',
+                  style: TextStyle(color: ctx.mutedText)),
+              if (shop.description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(shop.description),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.storefront),
+                  label: const Text('Visit shop'),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => ShopView(shopId: shop.id)));
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showMarketDetails(MarketHeatmapPoint market) {
@@ -328,6 +387,13 @@ class _HeatmapViewState extends State<HeatmapView> {
                         '$_totalScans',
                         Icons.group,
                       ),
+                      const SizedBox(width: 4),
+                      FilterChip(
+                        avatar: const Icon(Icons.storefront, size: 18, color: Colors.blue),
+                        label: Text('Fish shops (${_shops.length})'),
+                        selected: _showShops,
+                        onSelected: (v) => setState(() => _showShops = v),
+                      ),
                     ],
                   ),
                 ),
@@ -416,6 +482,31 @@ class _HeatmapViewState extends State<HeatmapView> {
                               );
                             }).toList(),
                           ),
+                          if (_showShops)
+                            MarkerLayer(
+                              markers: [
+                                for (final shop in _shops)
+                                  Marker(
+                                    point: LatLng(shop.latitude, shop.longitude),
+                                    width: 34,
+                                    height: 34,
+                                    child: GestureDetector(
+                                      onTap: () => _showShopDetails(shop),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: shop.premium ? goldColor : Colors.blue,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.white, width: 2),
+                                          boxShadow: [
+                                            BoxShadow(color: Colors.black.withAlpha(60), blurRadius: 4),
+                                          ],
+                                        ),
+                                        child: const Icon(Icons.storefront, color: Colors.white, size: 18),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                         ],
                       ),
                       // Legend card
@@ -454,6 +545,10 @@ class _HeatmapViewState extends State<HeatmapView> {
                                   'Avoid (<40%)',
                                   AppTheme.spoiledRed,
                                 ),
+                                if (_showShops && _shops.isNotEmpty) ...[
+                                  _buildLegendItem('Fish shop', Colors.blue),
+                                  _buildLegendItem('Premium shop', goldColor),
+                                ],
                               ],
                             ),
                           ),

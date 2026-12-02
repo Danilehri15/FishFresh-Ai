@@ -66,8 +66,8 @@ class DisableRequest(BaseModel):
     disabled: bool
 
 
-def build_admin_router(cloud_db, verify_google_id_token: Callable[[str], dict]) -> APIRouter:
-    router = APIRouter(prefix="/api/admin", tags=["admin"])
+def make_admin_guard(cloud_db):
+    """Return (require_db, require_admin) checks, shared by the admin and marketplace routers."""
 
     def require_db():
         if cloud_db.db is None:
@@ -85,6 +85,13 @@ def build_admin_router(cloud_db, verify_google_id_token: Callable[[str], dict]) 
         if not allowed or (user is not None and user.get("disabled")):
             raise HTTPException(status_code=401, detail="Admin access has been removed for this account.")
         return email
+
+    return require_db, require_admin
+
+
+def build_admin_router(cloud_db, verify_google_id_token: Callable[[str], dict]) -> APIRouter:
+    router = APIRouter(prefix="/api/admin", tags=["admin"])
+    require_db, require_admin = make_admin_guard(cloud_db)
 
     def is_registered_admin(email: str) -> bool:
         """Listed in ADMIN_EMAILS, or signed up through the admin portal (while open sign-up is on)."""

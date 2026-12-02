@@ -6,7 +6,7 @@ import 'ui/core/theme_controller.dart';
 import 'ui/features/home/home_view.dart';
 import 'ui/features/account/account_view.dart';
 import 'ui/features/heatmap/heatmap_view.dart';
-import 'ui/features/market/market_view.dart';
+import 'ui/features/marketplace/marketplace_view.dart';
 import 'ui/features/chatbot/chatbot_view.dart';
 import 'ui/features/catalog/catalog_view.dart';
 
@@ -54,7 +54,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     HomeView(),
     AccountView(),
     HeatmapView(),
-    MarketView(),
+    MarketHubView(),
     CatalogView(),
   ];
 
@@ -125,7 +125,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           NavigationDestination(
             icon: Icon(Icons.storefront_outlined),
             selectedIcon: Icon(Icons.storefront, color: AppTheme.primaryTeal),
-            label: 'Prices',
+            label: 'Market',
           ),
           NavigationDestination(
             icon: Icon(Icons.menu_book_outlined),

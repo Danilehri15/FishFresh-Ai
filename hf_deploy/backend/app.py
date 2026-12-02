@@ -377,3 +377,17 @@ def google_auth(payload: GoogleAuthRequest):
 from backend.admin_routes import build_admin_router  # noqa: E402
 
 app.include_router(build_admin_router(cloud_db, verify_google_id_token))
+
+# ---------------- Fish marketplace (shops, listings, AI freshness badges) ----------------
+from backend.admin_routes import make_admin_guard  # noqa: E402
+from backend.marketplace import build_marketplace_router, seed_demo_if_empty  # noqa: E402
+
+_, _require_admin = make_admin_guard(cloud_db)
+market_router, market_service_mp = build_marketplace_router(cloud_db, ai_engine, _require_admin)
+app.include_router(market_router)
+
+
+@app.on_event("startup")
+def seed_marketplace_demo():
+    # Islamabad demo shops are added once (in the background, so startup stays fast).
+    threading.Thread(target=seed_demo_if_empty, args=(market_service_mp,), daemon=True).start()

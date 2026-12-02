@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/theme_toggle.dart';
 import 'admin_login_view.dart';
 import 'admin_user_detail_view.dart';
+import 'admin_market_tab.dart';
 import 'admin_widgets.dart';
 
 enum _PlanFilter { all, premium, free, expiring, blocked }
@@ -98,7 +99,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Column(
@@ -118,6 +119,8 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                 tooltip: 'Log out', icon: const Icon(Icons.logout), onPressed: _logout),
           ],
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.center,
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white70,
             indicatorColor: Colors.white,
@@ -125,6 +128,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               Tab(icon: Icon(Icons.dashboard_outlined), text: 'Overview'),
               Tab(icon: Icon(Icons.people_outline), text: 'Users'),
               Tab(icon: Icon(Icons.receipt_long_outlined), text: 'Payments'),
+              Tab(icon: Icon(Icons.storefront_outlined), text: 'Market'),
             ],
           ),
         ),
@@ -133,7 +137,13 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
             : _error != null && _stats == null
                 ? _ErrorView(message: _error!, onRetry: _load)
                 : TabBarView(
-                    children: [_overviewTab(), _usersTab(), _paymentsTab()],
+                    children: [
+                      _overviewTab(),
+                      _usersTab(),
+                      _paymentsTab(),
+                      AdminMarketTab(
+                          onAuthError: () => _logout(message: 'Admin session expired. Please log in again.')),
+                    ],
                   ),
       ),
     );

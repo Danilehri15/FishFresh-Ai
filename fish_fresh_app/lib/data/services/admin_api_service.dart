@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../ui/core/constants.dart';
 import '../models/admin_models.dart';
+import '../models/market_models.dart';
 
 class AdminApiException implements Exception {
   final String message;
@@ -147,4 +148,30 @@ class AdminApiService {
 
   Future<void> deleteUser(String userId) =>
       _send(http.delete(Uri.parse('$_base/api/admin/users/$userId'), headers: _headers));
+
+  // ---------- marketplace ----------
+
+  Future<(MarketAdminStats, List<MarketShop>)> fetchMarketShops() async {
+    final res = await _get('/api/admin/market/shops');
+    return (
+      MarketAdminStats.fromJson(res['stats']),
+      [for (final s in res['shops'] as List) MarketShop.fromJson(s)],
+    );
+  }
+
+  Future<List<(MarketListing, String)>> fetchMarketListings() async {
+    final res = await _get('/api/admin/market/listings');
+    return [
+      for (final l in res['listings'] as List) (MarketListing.fromJson(l), '${l['owner_email'] ?? ''}'),
+    ];
+  }
+
+  Future<void> setShopStatus(String shopId, String status, {String reason = ''}) =>
+      _post('/api/admin/market/shops/$shopId/status', {'status': status, 'reason': reason});
+
+  Future<void> removeListing(String listingId) =>
+      _send(http.delete(Uri.parse('$_base/api/admin/market/listings/$listingId'), headers: _headers));
+
+  /// action: "reset" (re-create the Islamabad demo shops) or "remove".
+  Future<void> demoData(String action) => _post('/api/admin/market/demo?action=$action');
 }
