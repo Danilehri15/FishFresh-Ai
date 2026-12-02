@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import 'fish_scan_overlay.dart';
 import 'result_view.dart';
 
 class ScannerView extends StatefulWidget {
@@ -132,15 +133,18 @@ class _ScannerViewState extends State<ScannerView> {
                         fit: StackFit.expand,
                         children: [
                           Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: IconButton.filled(
-                              style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                              icon: const Icon(Icons.close, color: Colors.white, size: 18),
-                              onPressed: () => setState(() => _selectedImageBytes = null),
+                          if (state.isScanning)
+                            const FishScanOverlay()
+                          else
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton.filled(
+                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                                icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                                onPressed: () => setState(() => _selectedImageBytes = null),
+                              ),
                             ),
-                          ),
                         ],
                       )
                     : Column(
@@ -204,15 +208,9 @@ class _ScannerViewState extends State<ScannerView> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                icon: state.isScanning
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : const Icon(Icons.auto_awesome),
+                icon: Icon(state.isScanning ? Icons.set_meal : Icons.auto_awesome),
                 label: Text(
-                  state.isScanning ? 'Analyzing with MobileNetV3 AI...' : 'Run Quality Scan',
+                  state.isScanning ? 'Scanning fish…' : 'Run Quality Scan',
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 onPressed: (_selectedImageBytes != null && !state.isScanning) ? _runScan : null,
