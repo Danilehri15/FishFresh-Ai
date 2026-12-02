@@ -252,7 +252,7 @@ class _HeatmapViewState extends State<HeatmapView> {
             color: color,
           ),
         ),
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+        Text(label, style: TextStyle(color: context.mutedText, fontSize: 11)),
       ],
     );
   }
@@ -260,9 +260,7 @@ class _HeatmapViewState extends State<HeatmapView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: AppTheme.primaryDark,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -567,7 +565,7 @@ class _HeatmapViewState extends State<HeatmapView> {
             ),
             Text(
               title,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: 12, color: context.mutedText),
             ),
           ],
         ),

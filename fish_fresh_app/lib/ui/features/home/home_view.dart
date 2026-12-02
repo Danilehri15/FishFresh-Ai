@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import '../../core/theme_toggle.dart';
 import '../scan/scanner_view.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../scan/result_view.dart';
@@ -18,6 +19,7 @@ class HomeView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const ThemeToggleButton(),
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: const [
@@ -45,20 +47,20 @@ class HomeView extends StatelessWidget {
               if (state.isLoggedIn && state.userName.isNotEmpty) ...[
                 Text(
                   'Welcome back, ${state.userName.split(' ')[0]}!',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.primaryDark,
+                    color: context.headingColor,
                   ),
                 ),
                 const SizedBox(height: 16),
               ] else ...[
-                const Text(
+                Text(
                   'Welcome to FishFresh!',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: AppTheme.primaryDark,
+                    color: context.headingColor,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -139,19 +141,21 @@ class HomeView extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _buildStatCard(
+                      context,
                       'AI Species',
                       '8',
                       Icons.set_meal,
-                      AppTheme.primaryTeal,
+                      context.isDark ? AppTheme.accentCyan : AppTheme.primaryTeal,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildStatCard(
+                      context,
                       'Your Scans',
                       '${state.scanHistory.length}',
                       Icons.person,
-                      AppTheme.primaryDark,
+                      context.headingColor,
                     ),
                   ),
                 ],
@@ -243,17 +247,17 @@ class HomeView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Recent Scans',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryDark,
+                        color: context.headingColor,
                       ),
                     ),
                     Text(
                       '${state.scanHistory.length} recorded',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(fontSize: 12, color: context.mutedText),
                     ),
                   ],
                 ),
@@ -287,12 +291,12 @@ class HomeView extends StatelessWidget {
                           '${item.freshness?.status.toUpperCase()} • ${item.shelfLife?.refrigeratedHours ?? 0}h chilled shelf-life',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey[700],
+                            color: context.mutedText,
                           ),
                         ),
-                        trailing: const Icon(
+                        trailing: Icon(
                           Icons.chevron_right,
-                          color: Colors.grey,
+                          color: context.mutedText,
                         ),
                         onTap: () {
                           Navigator.push(
@@ -315,6 +319,7 @@ class HomeView extends StatelessWidget {
   }
 
   Widget _buildStatCard(
+    BuildContext context,
     String title,
     String value,
     IconData icon,
@@ -323,11 +328,12 @@ class HomeView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(16),
+        border: context.isDark ? Border.all(color: context.borderColor) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.1),
+            color: Colors.grey.withValues(alpha: context.isDark ? 0 : 0.1),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -342,13 +348,13 @@ class HomeView extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: AppTheme.primaryDark,
+              color: context.headingColor,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             title,
-            style: const TextStyle(fontSize: 11, color: Colors.grey),
+            style: TextStyle(fontSize: 11, color: context.mutedText),
             textAlign: TextAlign.center,
           ),
         ],

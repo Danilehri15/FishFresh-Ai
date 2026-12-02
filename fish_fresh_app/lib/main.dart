@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'data/repositories/app_provider.dart';
 import 'ui/core/theme.dart';
+import 'ui/core/theme_controller.dart';
 import 'ui/features/home/home_view.dart';
 import 'ui/features/account/account_view.dart';
 import 'ui/features/heatmap/heatmap_view.dart';
@@ -13,7 +14,10 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(
     MultiProvider(
-      providers: [ChangeNotifierProvider(create: (_) => AppStateProvider())],
+      providers: [
+        ChangeNotifierProvider(create: (_) => AppStateProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeController()),
+      ],
       child: const FishFreshApp(),
     ),
   );
@@ -28,6 +32,9 @@ class FishFreshApp extends StatelessWidget {
       title: 'FishFresh AI',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: context.watch<ThemeController>().mode,
+      themeAnimationDuration: const Duration(milliseconds: 400),
       home: const MainNavigationShell(),
     );
   }

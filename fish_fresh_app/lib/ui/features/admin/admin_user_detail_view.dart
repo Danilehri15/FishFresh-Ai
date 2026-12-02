@@ -170,11 +170,8 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        backgroundColor: AppTheme.scaffoldBg,
         appBar: AppBar(
           title: Text(_detail?.user.name ?? 'User'),
-          backgroundColor: AppTheme.primaryDark,
-          foregroundColor: Colors.white,
           bottom: _busy
               ? const PreferredSize(
                   preferredSize: Size.fromHeight(3),
@@ -219,7 +216,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                         const SizedBox(height: 2),
                         SelectableText(
                           u.email,
-                          style: TextStyle(color: Colors.grey.shade700),
+                          style: TextStyle(color: context.mutedText),
                         ),
                         const SizedBox(height: 6),
                         Wrap(
@@ -287,7 +284,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     'Admin accounts cannot be blocked or deleted here.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 12, color: context.mutedText),
                   ),
                 ),
             ],
@@ -307,7 +304,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                       p.grantedBy != null
                           ? Icons.card_giftcard
                           : Icons.payments_outlined,
-                      color: AppTheme.primaryDark,
+                      color: context.headingColor,
                     ),
                     title: Text(
                       '${formatPkr(p.amountPkr)} · ${p.paymentMethod}',
@@ -371,7 +368,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                     days == null
                         ? 'no expiry set'
                         : 'days left on monthly bill',
-                    style: TextStyle(color: Colors.grey.shade700),
+                    style: TextStyle(color: context.mutedText),
                   ),
                 ),
               ],
@@ -383,7 +380,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 8,
-                  backgroundColor: Colors.grey.shade200,
+                  backgroundColor: context.subtleFill,
                   color: (days ?? 99) <= 7
                       ? AppTheme.warningOrange
                       : AppTheme.primaryTeal,
@@ -396,7 +393,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
           ] else
             Text(
               'Free plan — no active subscription.',
-              style: TextStyle(color: Colors.grey.shade700),
+              style: TextStyle(color: context.mutedText),
             ),
           const SizedBox(height: 10),
           Wrap(
@@ -435,12 +432,12 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: context.borderColor),
       ),
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: !s.isFish
-              ? Colors.grey.shade400
+              ? context.mutedText
               : fresh
               ? AppTheme.freshGreen
               : AppTheme.spoiledRed,
@@ -462,7 +459,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
         trailing: Text(
           formatDateTime(s.scannedAt),
           textAlign: TextAlign.right,
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          style: TextStyle(fontSize: 11, color: context.mutedText),
         ),
       ),
     );
@@ -481,7 +478,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
     margin: EdgeInsets.zero,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
-      side: BorderSide(color: Colors.grey.shade200),
+      side: BorderSide(color: context.borderColor),
     ),
     child: Padding(padding: const EdgeInsets.all(16), child: child),
   );
@@ -496,7 +493,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
               width: 110,
               child: Text(
                 label,
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                style: TextStyle(color: context.mutedText, fontSize: 13),
               ),
             ),
             Expanded(

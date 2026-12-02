@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../../data/services/google_auth_service.dart';
 import '../../core/theme.dart';
+import '../../core/theme_toggle.dart';
 import '../account/google_btn.dart';
 import 'admin_dashboard_view.dart';
 
@@ -162,11 +163,9 @@ class _AdminLoginViewState extends State<AdminLoginView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
         title: const Text('Admin Portal'),
-        backgroundColor: AppTheme.primaryDark,
-        foregroundColor: Colors.white,
+        actions: const [ThemeToggleButton()],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -183,10 +182,10 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.admin_panel_settings,
                       size: 60,
-                      color: AppTheme.primaryDark,
+                      color: context.headingColor,
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -203,7 +202,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                           : 'Log in to manage Fish Fresh',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: context.mutedText,
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -252,7 +251,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.grey.shade600,
+                        color: context.mutedText,
                       ),
                     ),
                     if (_isSignUp && _error != null) ...[
@@ -267,19 +266,19 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                       const SizedBox(height: 18),
                       Row(
                         children: [
-                          Expanded(child: Divider(color: Colors.grey.shade300)),
+                          Expanded(child: Divider(color: context.borderColor)),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Text(
                               'OR',
                               style: TextStyle(
-                                color: Colors.grey.shade500,
+                                color: context.mutedText,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 11,
                               ),
                             ),
                           ),
-                          Expanded(child: Divider(color: Colors.grey.shade300)),
+                          Expanded(child: Divider(color: context.borderColor)),
                         ],
                       ),
                       const SizedBox(height: 18),
@@ -359,8 +358,8 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         _isSignUp
                             ? 'Already have an admin account? Log in'
                             : "Don't have an admin account? Sign up",
-                        style: const TextStyle(
-                          color: AppTheme.primaryTeal,
+                        style: TextStyle(
+                          color: context.accentColor,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

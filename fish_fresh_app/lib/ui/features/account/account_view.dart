@@ -172,11 +172,8 @@ class _AccountViewState extends State<AccountView> {
 
   Widget _buildAuthScreen(AppStateProvider appState) {
     return Scaffold(
-      backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
         title: Text(_isLogin ? 'Login to Fish Fresh' : 'Create Account'),
-        backgroundColor: AppTheme.primaryDark,
-        foregroundColor: Colors.white,
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -207,7 +204,7 @@ class _AccountViewState extends State<AccountView> {
                         : 'Sign up with Google or Email',
                     style: TextStyle(
                       fontSize: 13,
-                      color: Colors.grey.shade600,
+                      color: context.mutedText,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -225,20 +222,20 @@ class _AccountViewState extends State<AccountView> {
                   // "OR" Divider
                   Row(
                     children: [
-                      Expanded(child: Divider(color: Colors.grey.shade300)),
+                      Expanded(child: Divider(color: context.borderColor)),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: Text(
                           'OR USE EMAIL',
                           style: TextStyle(
-                            color: Colors.grey.shade500,
+                            color: context.mutedText,
                             fontWeight: FontWeight.w700,
                             fontSize: 11,
                             letterSpacing: 0.8,
                           ),
                         ),
                       ),
-                      Expanded(child: Divider(color: Colors.grey.shade300)),
+                      Expanded(child: Divider(color: context.borderColor)),
                     ],
                   ),
 
@@ -308,23 +305,23 @@ class _AccountViewState extends State<AccountView> {
                           ? "Don't have an account? Sign Up"
                           : "Already have an account? Login",
                       style: TextStyle(
-                        color: AppTheme.primaryTeal,
+                        color: context.accentColor,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Divider(color: Colors.grey.shade200),
+                  Divider(color: context.borderColor),
                   TextButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AdminLoginView()),
                     ),
                     icon: Icon(Icons.admin_panel_settings_outlined,
-                        size: 20, color: Colors.grey.shade700),
+                        size: 20, color: context.mutedText),
                     label: Text(
                       'Admin Portal',
                       style: TextStyle(
-                        color: Colors.grey.shade700,
+                        color: context.mutedText,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -344,11 +341,8 @@ class _AccountViewState extends State<AccountView> {
     final isGoogle = appState.isGoogleUser;
 
     return Scaffold(
-      backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
         title: const Text('My Account'),
-        backgroundColor: AppTheme.primaryDark,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -429,7 +423,7 @@ class _AccountViewState extends State<AccountView> {
                                   appState.userEmail,
                                   style: TextStyle(
                                     fontSize: 13,
-                                    color: Colors.grey.shade600,
+                                    color: context.mutedText,
                                   ),
                                 ),
                               ),
@@ -451,7 +445,7 @@ class _AccountViewState extends State<AccountView> {
                                   style: TextStyle(
                                     color: isPremium
                                         ? Colors.orange
-                                        : Colors.grey.shade700,
+                                        : context.mutedText,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
                                   ),
@@ -468,10 +462,16 @@ class _AccountViewState extends State<AccountView> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: isGoogle ? const Color(0xFFE8F0FE) : Colors.green.shade50,
+                      color: context.isDark
+                          ? (isGoogle ? const Color(0xFF4285F4) : Colors.green)
+                              .withValues(alpha: 0.14)
+                          : (isGoogle ? const Color(0xFFE8F0FE) : Colors.green.shade50),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: isGoogle ? const Color(0xFFD2E3FC) : Colors.green.shade200,
+                        color: context.isDark
+                            ? (isGoogle ? const Color(0xFF4285F4) : Colors.green)
+                                .withValues(alpha: 0.4)
+                            : (isGoogle ? const Color(0xFFD2E3FC) : Colors.green.shade200),
                       ),
                     ),
                     child: Row(
@@ -479,7 +479,9 @@ class _AccountViewState extends State<AccountView> {
                         if (isGoogle)
                           const GoogleLogo(size: 16)
                         else
-                          Icon(Icons.cloud_done, size: 16, color: Colors.green.shade700),
+                          Icon(Icons.cloud_done,
+                              size: 16,
+                              color: context.isDark ? Colors.green.shade300 : Colors.green.shade700),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -489,7 +491,9 @@ class _AccountViewState extends State<AccountView> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: isGoogle ? const Color(0xFF1967D2) : Colors.green.shade800,
+                              color: context.isDark
+                                  ? (isGoogle ? const Color(0xFF8AB4F8) : Colors.green.shade300)
+                                  : (isGoogle ? const Color(0xFF1967D2) : Colors.green.shade800),
                             ),
                           ),
                         ),

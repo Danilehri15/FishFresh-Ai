@@ -71,7 +71,7 @@ class _ChatbotViewState extends State<ChatbotView> {
                   padding: const EdgeInsets.only(right: 8),
                   child: ActionChip(
                     label: Text(p, style: const TextStyle(fontSize: 11)),
-                    backgroundColor: Colors.white,
+                    backgroundColor: context.surfaceColor,
                     side: BorderSide(color: AppTheme.primaryTeal.withValues(alpha: 0.3)),
                     onPressed: () => state.sendChat(p),
                   ),
@@ -95,7 +95,10 @@ class _ChatbotViewState extends State<ChatbotView> {
                     padding: const EdgeInsets.all(14),
                     constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
                     decoration: BoxDecoration(
-                      color: msg.isUser ? AppTheme.primaryTeal : Colors.white,
+                      color: msg.isUser ? AppTheme.primaryTeal : context.surfaceColor,
+                      border: msg.isUser || !context.isDark
+                          ? null
+                          : Border.all(color: context.borderColor),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
@@ -108,7 +111,7 @@ class _ChatbotViewState extends State<ChatbotView> {
                     child: Text(
                       msg.text,
                       style: TextStyle(
-                        color: msg.isUser ? Colors.white : Colors.black87,
+                        color: msg.isUser ? Colors.white : context.textColor,
                         fontSize: 13,
                         height: 1.4,
                       ),
@@ -133,7 +136,7 @@ class _ChatbotViewState extends State<ChatbotView> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.surfaceColor,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
@@ -150,6 +153,7 @@ class _ChatbotViewState extends State<ChatbotView> {
                     decoration: const InputDecoration(
                       hintText: 'Ask about fishing bans, recipes, storage...',
                       border: InputBorder.none,
+                      filled: false,
                       hintStyle: TextStyle(fontSize: 13),
                     ),
                     onSubmitted: (val) {

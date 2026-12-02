@@ -28,10 +28,12 @@ class ResultView extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 36,
-                      backgroundColor: Color(0xFFFFEBEE),
-                      child: Icon(
+                      backgroundColor: context.isDark
+                          ? AppTheme.spoiledRed.withValues(alpha: 0.2)
+                          : const Color(0xFFFFEBEE),
+                      child: const Icon(
                         Icons.cancel,
                         color: AppTheme.spoiledRed,
                         size: 48,
@@ -49,13 +51,13 @@ class ResultView extends StatelessWidget {
                     const SizedBox(height: 10),
                     // The app's own wording, so an older server can't show
                     // outdated advice (e.g. "eye, or gills").
-                    const Text(
+                    Text(
                       'No clear fish detected in this image. Please upload a clear, '
                       'close-up photo of a whole raw fish.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.black87,
+                        color: context.textColor,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -105,10 +107,10 @@ class ResultView extends StatelessWidget {
                     children: [
                       Text(
                         sp.shownName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryDark,
+                          color: context.headingColor,
                         ),
                       ),
                       Text(
@@ -117,7 +119,7 @@ class ResultView extends StatelessWidget {
                             : '${sp.localName} • ${sp.scientificName}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey[700],
+                          color: context.mutedText,
                           fontStyle: FontStyle.italic,
                         ),
                       ),
@@ -232,18 +234,21 @@ class ResultView extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          '1. Species Identification',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                        Expanded(
+                          child: Text(
+                            '1. Species Identification',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '${sp.confidencePercent.toStringAsFixed(1)}% AI Conf.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryTeal,
+                            color: context.accentColor,
                           ),
                         ),
                       ],
@@ -251,7 +256,7 @@ class ResultView extends StatelessWidget {
                     const SizedBox(height: 8),
                     LinearProgressIndicator(
                       value: sp.confidencePercent / 100,
-                      backgroundColor: Colors.grey[200],
+                      backgroundColor: context.subtleFill,
                       color: AppTheme.primaryTeal,
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(4),
@@ -261,7 +266,7 @@ class ResultView extends StatelessWidget {
                       sp.isUnknownSpecies
                           ? 'Closest guesses (not confirmed):'
                           : 'Top Candidates Considered:',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      style: TextStyle(fontSize: 12, color: context.mutedText),
                     ),
                     const SizedBox(height: 6),
                     ...sp.topPredictions.map(
@@ -302,13 +307,16 @@ class ResultView extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          '2. Multi-Organ Freshness & Shelf-Life',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                        Expanded(
+                          child: Text(
+                            '2. Multi-Organ Freshness & Shelf-Life',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -388,7 +396,7 @@ class ResultView extends StatelessWidget {
                       sh.recommendation,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[800],
+                        color: context.mutedText,
                         height: 1.3,
                       ),
                     ),
@@ -402,7 +410,9 @@ class ResultView extends StatelessWidget {
             // 3. MODULE 6.4 LIVE MARKET PRICE CHECK
             if (mp != null)
               Card(
-                color: const Color(0xFFF0FDF4),
+                color: context.isDark
+                    ? AppTheme.freshGreen.withValues(alpha: 0.12)
+                    : const Color(0xFFF0FDF4),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(color: Colors.green.withValues(alpha: 0.3)),
@@ -415,14 +425,17 @@ class ResultView extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            '3. Market Fair Price Cross-Check',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: AppTheme.freshGreen,
+                          Expanded(
+                            child: Text(
+                              '3. Market Fair Price Cross-Check',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: AppTheme.freshGreen,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             mp.fairPriceRangePkr,
                             style: const TextStyle(
@@ -436,9 +449,9 @@ class ResultView extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         mp.advice,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Colors.black87,
+                          color: context.textColor,
                         ),
                       ),
                     ],
@@ -512,7 +525,7 @@ class _DialBox extends StatelessWidget {
             title,
             style: TextStyle(
               fontSize: 10,
-              color: Colors.grey[700],
+              color: context.mutedText,
               fontWeight: FontWeight.bold,
             ),
           ),

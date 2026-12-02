@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -98,10 +99,10 @@ class _ScannerViewState extends State<ScannerView> {
                 children: [
                   const Icon(Icons.info_outline, color: Colors.blue, size: 18),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       _guide,
-                      style: TextStyle(fontSize: 12, color: Colors.black87),
+                      style: TextStyle(fontSize: 12, color: context.textColor),
                     ),
                   ),
                 ],
@@ -115,7 +116,7 @@ class _ScannerViewState extends State<ScannerView> {
               height: 280,
               width: double.infinity,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.surfaceColor,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppTheme.primaryTeal.withValues(alpha: 0.3), width: 2),
                 boxShadow: [
@@ -132,7 +133,14 @@ class _ScannerViewState extends State<ScannerView> {
                     ? Stack(
                         fit: StackFit.expand,
                         children: [
-                          Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
+                          // Blurred copy fills the frame behind the photo...
+                          ImageFiltered(
+                            imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
+                          ),
+                          ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
+                          // ...and the whole photo is shown, never cropped.
+                          Image.memory(_selectedImageBytes!, fit: BoxFit.contain),
                           if (state.isScanning)
                             const FishScanOverlay()
                           else
@@ -150,16 +158,17 @@ class _ScannerViewState extends State<ScannerView> {
                     : Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.add_a_photo_outlined, size: 54, color: Colors.grey[400]),
+                          Icon(Icons.add_a_photo_outlined, size: 54, color: context.mutedText),
                           const SizedBox(height: 12),
-                          const Text(
+                          Text(
                             'Take or upload a photo of a whole raw fish',
-                            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.bold, color: context.mutedText),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Supports JPG, PNG, WEBP',
-                            style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                            style: TextStyle(fontSize: 11, color: context.mutedText),
                           ),
                         ],
                       ),
@@ -175,10 +184,10 @@ class _ScannerViewState extends State<ScannerView> {
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppTheme.primaryTeal),
+                      side: BorderSide(color: context.accentColor),
                     ),
-                    icon: const Icon(Icons.camera_alt, color: AppTheme.primaryTeal),
-                    label: const Text('Camera', style: TextStyle(color: AppTheme.primaryTeal)),
+                    icon: Icon(Icons.camera_alt, color: context.accentColor),
+                    label: Text('Camera', style: TextStyle(color: context.accentColor)),
                     onPressed: () => _pickImage(ImageSource.camera),
                   ),
                 ),

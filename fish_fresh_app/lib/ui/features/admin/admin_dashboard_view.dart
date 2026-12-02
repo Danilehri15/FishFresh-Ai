@@ -5,6 +5,7 @@ import '../../../data/models/admin_models.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../../data/services/google_auth_service.dart';
 import '../../core/theme.dart';
+import '../../core/theme_toggle.dart';
 import 'admin_login_view.dart';
 import 'admin_user_detail_view.dart';
 import 'admin_widgets.dart';
@@ -99,10 +100,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        backgroundColor: AppTheme.scaffoldBg,
         appBar: AppBar(
-          backgroundColor: AppTheme.primaryDark,
-          foregroundColor: Colors.white,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -113,6 +111,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
             ],
           ),
           actions: [
+            const ThemeToggleButton(),
             IconButton(
                 tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load),
             IconButton(
@@ -259,7 +258,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: Colors.grey.shade200),
+                side: BorderSide(color: context.borderColor),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -296,7 +295,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               child: LinearProgressIndicator(
                 value: max == 0 ? 0 : sp.value / max,
                 minHeight: 10,
-                backgroundColor: Colors.grey.shade200,
+                backgroundColor: context.subtleFill,
                 color: AppTheme.primaryTeal,
               ),
             ),
@@ -317,7 +316,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: Colors.grey.shade700),
+            Icon(icon, size: 18, color: context.mutedText),
             const SizedBox(width: 6),
             Text(text, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
           ],
@@ -385,7 +384,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     return Column(
       children: [
         Container(
-          color: Colors.white,
+          color: context.surfaceColor,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
           child: Column(
             children: [
@@ -455,7 +454,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text('Showing ${users.length} of ${_users.length} users',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                style: TextStyle(fontSize: 12, color: context.mutedText)),
           ),
         ),
         Expanded(
@@ -491,7 +490,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: context.borderColor),
       ),
       child: ListTile(
         onTap: () => _openUser(u.userId),
@@ -518,7 +517,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     fontSize: 12,
                     color: u.isPremium && (u.daysRemaining ?? 99) <= 7
                         ? AppTheme.warningOrange
-                        : Colors.grey.shade600)),
+                        : context.mutedText)),
           ],
         ),
         isThreeLine: true,
@@ -527,7 +526,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text('${u.scanCount}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('scans', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            Text('scans', style: TextStyle(fontSize: 11, color: context.mutedText)),
           ],
         ),
       ),
@@ -557,7 +556,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                     child: Text(
                       '${_payments.length} payments · ${formatPkr(total)} total',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 12, color: context.mutedText),
                     ),
                   );
                 }
@@ -568,14 +567,14 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                   margin: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: Colors.grey.shade200),
+                    side: BorderSide(color: context.borderColor),
                   ),
                   child: ListTile(
                     onTap: p.userId.isEmpty ? null : () => _openUser(p.userId),
                     leading: CircleAvatar(
                       backgroundColor: AppTheme.primaryTeal.withValues(alpha: 0.12),
                       child: Icon(isGrant ? Icons.card_giftcard : Icons.payments_outlined,
-                          color: AppTheme.primaryDark, size: 20),
+                          color: context.headingColor, size: 20),
                     ),
                     title: Text(p.name.isNotEmpty ? p.name : p.email),
                     subtitle: Text(
@@ -609,7 +608,7 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+            Icon(Icons.cloud_off, size: 48, color: context.mutedText),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),

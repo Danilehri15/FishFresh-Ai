@@ -91,21 +91,21 @@ class CatalogView extends StatelessWidget {
                 children: [
                   Text(
                     s['name']!,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.headingColor),
                   ),
                   Text(
                     '${s['urdu']} • ${s['scientific']}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[700], fontStyle: FontStyle.italic),
+                    style: TextStyle(fontSize: 12, color: context.mutedText, fontStyle: FontStyle.italic),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Habitat: ${s['habitat']}',
-                    style: TextStyle(fontSize: 11, color: Colors.teal[800], fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 11, color: context.headingColor, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     s['desc']!,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[800], height: 1.3),
+                    style: TextStyle(fontSize: 12, color: context.mutedText, height: 1.3),
                   ),
                 ],
               ),

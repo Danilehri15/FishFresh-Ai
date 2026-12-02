@@ -37,11 +37,11 @@ class _MarketViewState extends State<MarketView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Daily Market Rates',
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.headingColor),
                   ),
                 ),
                 DropdownButton<String>(
@@ -98,7 +98,7 @@ class _MarketViewState extends State<MarketView> {
                                 ),
                                 Text(
                                   item.category,
-                                  style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                  style: TextStyle(fontSize: 11, color: context.mutedText),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
@@ -113,7 +113,7 @@ class _MarketViewState extends State<MarketView> {
                             children: [
                               Text(
                                 'Rs. $price',
-                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.headingColor),
                               ),
                               Text(
                                 item.trend,

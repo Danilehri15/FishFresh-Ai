@@ -35,9 +35,9 @@ class _SubscriptionModalState extends State<SubscriptionModal> {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -46,9 +46,9 @@ class _SubscriptionModalState extends State<SubscriptionModal> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Upgrade to Premium',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.headingColor),
               ),
               IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
             ],
@@ -160,7 +160,7 @@ class _PaymentOption extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Icon(icon, color: isSelected ? AppTheme.primaryTeal : Colors.grey[700], size: 22),
+              Icon(icon, color: isSelected ? AppTheme.primaryTeal : context.mutedText, size: 22),
               const SizedBox(height: 4),
               Text(name, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
             ],

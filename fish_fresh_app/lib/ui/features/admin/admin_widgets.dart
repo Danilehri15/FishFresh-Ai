@@ -34,7 +34,7 @@ class StatTile extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -44,13 +44,13 @@ class StatTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 16, color: Colors.grey.shade600),
+                Icon(icon, size: 16, color: context.mutedText),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     label,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                    style: TextStyle(fontSize: 12, color: context.mutedText),
                   ),
                 ),
               ],
@@ -70,7 +70,7 @@ class StatTile extends StatelessWidget {
                 sub!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 11, color: context.mutedText),
               ),
             ],
           ],
@@ -103,12 +103,12 @@ class SimpleBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxV = points.fold<double>(0, (m, p) => p.value > m ? p.value : m);
-    final muted = TextStyle(fontSize: 11, color: Colors.grey.shade600);
+    final muted = TextStyle(fontSize: 11, color: context.mutedText);
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
@@ -163,7 +163,7 @@ class SimpleBarChart extends StatelessWidget {
                       ],
                     ),
             ),
-            Divider(height: 1, color: Colors.grey.shade300),
+            Divider(height: 1, color: context.borderColor),
             const SizedBox(height: 4),
             if (points.isNotEmpty)
               Row(
@@ -184,22 +184,29 @@ class SimpleBarChart extends StatelessWidget {
 class StatusBadge extends StatelessWidget {
   final String text;
   final IconData icon;
-  final Color color;
 
-  const StatusBadge({super.key, required this.text, required this.icon, required this.color});
+  /// Resolved at build time so the badge follows light / dark mode.
+  final Color Function(BuildContext) colorOf;
+
+  const StatusBadge._(this.text, this.icon, this.colorOf);
+
+  static Color _gold(BuildContext _) => const Color(0xFFB8860B);
+  static Color _muted(BuildContext c) => c.mutedText;
+  static Color _red(BuildContext c) => c.isDark ? const Color(0xFFEF5350) : AppTheme.spoiledRed;
+  static Color _heading(BuildContext c) => c.headingColor;
 
   factory StatusBadge.plan(AdminUser u) => u.isPremium
-      ? const StatusBadge(text: 'Premium', icon: Icons.star, color: Color(0xFFB8860B))
-      : StatusBadge(text: 'Free', icon: Icons.person_outline, color: Colors.grey.shade700);
+      ? const StatusBadge._('Premium', Icons.star, _gold)
+      : const StatusBadge._('Free', Icons.person_outline, _muted);
 
-  factory StatusBadge.disabled() =>
-      const StatusBadge(text: 'Blocked', icon: Icons.block, color: AppTheme.spoiledRed);
+  factory StatusBadge.disabled() => const StatusBadge._('Blocked', Icons.block, _red);
 
-  factory StatusBadge.admin() => const StatusBadge(
-      text: 'Admin', icon: Icons.admin_panel_settings, color: AppTheme.primaryDark);
+  factory StatusBadge.admin() =>
+      const StatusBadge._('Admin', Icons.admin_panel_settings, _heading);
 
   @override
   Widget build(BuildContext context) {
+    final color = colorOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -238,7 +245,7 @@ class UserAvatar extends StatelessWidget {
           style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: radius * 0.8,
-              color: AppTheme.primaryDark)),
+              color: context.headingColor)),
     );
   }
 }
