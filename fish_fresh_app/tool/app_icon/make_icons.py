@@ -8,7 +8,7 @@ from PIL import Image
 app = sys.argv[1]
 B = os.path.join(app, "assets", "branding")
 full = Image.open(os.path.join(B, "icon_full.png")).convert("RGBA")
-rounded = Image.open(os.path.join(B, "icon_rounded.png")).convert("RGBA")
+rounded = Image.open(os.path.join(B, "icon_round.png")).convert("RGBA")  # circle
 maskable = Image.open(os.path.join(B, "icon_maskable.png")).convert("RGBA")
 fg = Image.open(os.path.join(B, "adaptive_foreground.png")).convert("RGBA")
 bg = Image.open(os.path.join(B, "adaptive_background.png")).convert("RGBA")
@@ -57,7 +57,7 @@ made.append(put(maskable, 512, os.path.join(web, "icons", "Icon-maskable-512.png
 for p in glob.glob(os.path.join(app, "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset", "*.png")):
     made.append(put(full, Image.open(p).size[0], p, rgb=True))
 
-# ---- macOS (rounded tile with the standard margin) ----
+# ---- macOS (round icon with the standard margin) ----
 mac_tile = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
 mac_tile.paste(rounded.resize((824, 824), Image.LANCZOS), (100, 100))
 for p in glob.glob(os.path.join(app, "macos", "Runner", "Assets.xcassets", "AppIcon.appiconset", "*.png")):

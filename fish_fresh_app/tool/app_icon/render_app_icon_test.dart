@@ -23,7 +23,7 @@ const fishDeep = Color(0xFF2E3F8F);
 
 /// A shaded ("3D") fish facing right, with a glossy check badge.
 /// [scale] = share of the canvas the logo spans; [background] draws the
-/// gradient; [corner] rounds the square (0 = full bleed).
+/// gradient; [corner] rounds the square (0 = full bleed, 0.5 = circle).
 class LogoPainter extends CustomPainter {
   final double scale;
   final bool background;
@@ -337,14 +337,15 @@ void main() {
   testWidgets('render icon masters', (tester) async {
     tester.view.physicalSize = const Size(1024, 1024);
     tester.view.devicePixelRatio = 1;
-    // full-bleed square (iOS)
-    await save(tester, 'icon_full', LogoPainter(scale: 0.64));
-    // rounded square with transparent corners (Android legacy, web, favicon, Windows, macOS)
-    await save(tester, 'icon_rounded', LogoPainter(scale: 0.64, corner: 0.22));
-    // maskable web icon: logo inside the 80% safe zone
-    await save(tester, 'icon_maskable', LogoPainter(scale: 0.58));
-    // Android adaptive icon: foreground (logo in the 66/108 safe zone) + background
-    await save(tester, 'adaptive_foreground', LogoPainter(scale: 0.52, background: false));
-    await save(tester, 'adaptive_background', LogoPainter(scale: 0.52, backgroundOnly: true));
+    // circle, fish filling most of it (Android legacy, web, favicon, Windows, macOS)
+    await save(tester, 'icon_round', LogoPainter(scale: 0.80, corner: 0.5));
+    // full-bleed square (iOS masks it to its own rounded square)
+    await save(tester, 'icon_full', LogoPainter(scale: 0.76));
+    // maskable web icon: logo inside the 80% safe-zone circle
+    await save(tester, 'icon_maskable', LogoPainter(scale: 0.74));
+    // Android adaptive icon (launcher crops it, usually to a circle):
+    // foreground sized so the fish sits close to the circle edge
+    await save(tester, 'adaptive_foreground', LogoPainter(scale: 0.62, background: false));
+    await save(tester, 'adaptive_background', LogoPainter(scale: 0.62, backgroundOnly: true));
   });
 }
