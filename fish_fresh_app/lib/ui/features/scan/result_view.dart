@@ -47,11 +47,13 @@ class ResultView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      result.message ??
-                          'No valid fish detected in this image. Please upload a clear photo of a fish.',
+                    // The app's own wording, so an older server can't show
+                    // outdated advice (e.g. "eye, or gills").
+                    const Text(
+                      'No clear fish detected in this image. Please upload a clear, '
+                      'close-up photo of a whole raw fish.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         color: Colors.black87,
                       ),
