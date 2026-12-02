@@ -472,9 +472,9 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
     def verify_listing(listing_id: str, payload: AiCheckRequest):
         """Run the AI on the listing photo and store the result as its badge.
 
-        The seller can (re)check their own listing at any time. Anyone else (a
-        buyer) can check a visible listing that has no AI result yet; the result
-        is the model's verdict on the seller's photo, so it is saved for everyone.
+        Anyone can run it on any visible listing, as often as they like, whether
+        or not it was checked before; sellers cannot turn this off. The result is
+        the model's verdict on the seller's photo, so it is saved for everyone.
         """
         svc.require_db()
         d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
@@ -488,8 +488,6 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
                 {**svc._active_filter(), "listing_id": listing_id})
             if not visible:
                 raise HTTPException(status_code=404, detail="Listing not found.")
-            if d.get("ai_check"):  # already checked: just return the stored result
-                return svc.listing_json(d, payload.user_id)
         svc.run_ai_check(d)
         return svc.listing_json(cloud_db.db.market_listings.find_one({"listing_id": listing_id}), payload.user_id)
 

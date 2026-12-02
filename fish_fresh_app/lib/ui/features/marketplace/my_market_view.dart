@@ -198,7 +198,7 @@ class _MyMarketViewState extends State<MyMarketView> {
     return Wrap(
       spacing: 2,
       children: [
-        if (l.aiCheck == null && l.status == 'active')
+        if (l.status == 'active')
           TextButton.icon(
             style: small,
             onPressed: () => _run(l.id, () async {
@@ -206,7 +206,9 @@ class _MyMarketViewState extends State<MyMarketView> {
               if (mounted) showAiResultDialog(context, res.aiCheck);
             }),
             icon: const Icon(Icons.auto_awesome, size: 16),
-            label: const Text('Verify with AI'),
+            label: Text(
+              l.aiCheck == null ? 'Verify with AI' : 'Re-check with AI',
+            ),
           ),
         if (l.status == 'active')
           TextButton(

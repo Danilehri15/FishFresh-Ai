@@ -298,21 +298,25 @@ class _ListingDetailViewState extends State<ListingDetailView> {
             children: [
               Icon(Icons.auto_awesome, color: context.accentColor, size: 20),
               const SizedBox(width: 6),
-              Text(
-                'Fish Fresh AI check',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: context.headingColor,
+              Expanded(
+                child: Text(
+                  'Fish Fresh AI check',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: context.headingColor,
+                  ),
                 ),
               ),
-              const Spacer(),
-              AiBadge(c),
+              const SizedBox(width: 6),
+              Flexible(child: AiBadge(c)),
             ],
           ),
           const SizedBox(height: 10),
           body,
-          // The seller can (re)check any time; buyers can check an unchecked listing.
-          if (l.isMine || c == null) ...[
+          // Always available to everyone (buyers too), even after a check;
+          // sellers cannot turn it off.
+          if (l.status == 'active' || l.isMine) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -331,11 +335,11 @@ class _ListingDetailViewState extends State<ListingDetailView> {
                 label: Text(
                   _busy
                       ? 'Fish Fresh AI is checking…'
-                      : !l.isMine
-                      ? 'Check this fish with Fish Fresh AI'
-                      : c == null
+                      : c != null
+                      ? 'Check again with Fish Fresh AI'
+                      : l.isMine
                       ? 'Verify freshness with AI'
-                      : 'Check again with AI',
+                      : 'Check this fish with Fish Fresh AI',
                 ),
               ),
             ),
