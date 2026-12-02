@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/theme.dart';
+import '../../core/theme_controller.dart';
 
 class CatalogView extends StatelessWidget {
   const CatalogView({super.key});
@@ -73,14 +75,20 @@ class CatalogView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Colours come from the dark-mode switch itself (not the animated theme),
+    // and the list is rebuilt whenever it flips, so no row keeps old colours.
+    final dark = context.watch<ThemeController>().isDark;
+    final heading = dark ? AppTheme.darkHeading : AppTheme.primaryDark;
+    final muted = dark ? AppTheme.darkMuted : Colors.grey.shade700;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Species Encyclopedia (8 Classes)'),
       ),
       body: ListView.builder(
+        key: ValueKey(dark),
         padding: const EdgeInsets.all(16),
         itemCount: _speciesList.length,
-        itemBuilder: (context, idx) {
+        itemBuilder: (_, idx) {
           final s = _speciesList[idx];
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
@@ -91,21 +99,21 @@ class CatalogView extends StatelessWidget {
                 children: [
                   Text(
                     s['name']!,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.headingColor),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: heading),
                   ),
                   Text(
                     '${s['urdu']} • ${s['scientific']}',
-                    style: TextStyle(fontSize: 12, color: context.mutedText, fontStyle: FontStyle.italic),
+                    style: TextStyle(fontSize: 12, color: muted, fontStyle: FontStyle.italic),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Habitat: ${s['habitat']}',
-                    style: TextStyle(fontSize: 11, color: context.headingColor, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 11, color: heading, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     s['desc']!,
-                    style: TextStyle(fontSize: 12, color: context.mutedText, height: 1.3),
+                    style: TextStyle(fontSize: 12, color: muted, height: 1.3),
                   ),
                 ],
               ),

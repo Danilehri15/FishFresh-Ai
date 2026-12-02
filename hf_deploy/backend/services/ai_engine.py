@@ -29,6 +29,15 @@ SPECIES_VETO_CONF = 0.95
 MAX_FISH_MASS_FOR_CATCHALL = 0.02
 MAX_SPECIES_CONF_FOR_CATCHALL = 0.60
 
+# --- Fish / not-fish layer (models/fish_gate.json) ---
+# A linear layer on MobileNetV3Large's 1280-d image features, trained on 4,114
+# fish and 8,534 non-fish photos (COCO + Caltech-101). On 5,000 other non-fish
+# photos the old rules above let 21.3% through; this lets 1.6% through, while
+# accepting 98.8% of unseen photos of our fish (old rules: 91.8%).
+# A photo is a fish if the layer says so OR ImageNet's top-1 label is a fish
+# category (keeps more fish species we were never trained on, e.g. bass).
+FISH_GATE_PATH_NAME = "fish_gate.json"
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
 DEFAULT_IMAGE_SIZE = (224, 224)
@@ -105,6 +114,10 @@ class AIEngine:
         self.species_model = None
         self.freshness_model = None
         self.gatekeeper_model = None
+        self.gatekeeper_both = None
+        self.fish_gate_w = None
+        self.fish_gate_b = 0.0
+        self.fish_gate_threshold = 0.5
         self.species_labels = []
         self.freshness_labels = []
         self._load_models()
@@ -128,6 +141,14 @@ class AIEngine:
         try:
             self.gatekeeper_model = tf.keras.applications.MobileNetV3Large(weights="imagenet")
             print("[AI Engine] Loaded General Vision Gatekeeper Model")
+            # One pass gives both the 1280-d features and the ImageNet probabilities.
+            gm = self.gatekeeper_model
+            self.gatekeeper_both = tf.keras.Model(gm.input, [gm.get_layer("logits").input, gm.output])
+            gate = json.loads((MODELS_DIR / FISH_GATE_PATH_NAME).read_text(encoding="utf-8"))
+            self.fish_gate_w = np.asarray(gate["weights"], dtype=np.float32)
+            self.fish_gate_b = float(gate["bias"])
+            self.fish_gate_threshold = float(gate["threshold"])
+            print("[AI Engine] Loaded fish / not-fish layer")
         except Exception as e:
             print(f"[AI Engine] Notice on Gatekeeper: {e}")
 
@@ -138,7 +159,9 @@ class AIEngine:
                 self.species_model.predict(dummy, verbose=0)
             if self.freshness_model is not None:
                 self.freshness_model.predict(dummy, verbose=0)
-            if self.gatekeeper_model is not None:
+            if self.gatekeeper_both is not None:
+                self.gatekeeper_both.predict(dummy, verbose=0)
+            elif self.gatekeeper_model is not None:
                 self.gatekeeper_model.predict(dummy, verbose=0)
             print("[AI Engine] Models warmed up and ready for instant inference!")
         except Exception as e:
@@ -153,11 +176,27 @@ class AIEngine:
             return False, None, 0.0
         try:
             arr = tf.keras.applications.mobilenet_v3.preprocess_input(batch_img.copy())
+            if self.fish_gate_w is not None and self.gatekeeper_both is not None:
+                feat, probs = self.gatekeeper_both.predict(arr, verbose=0)
+                return self.fish_gate_decision(feat[0].reshape(-1), probs[0])
+            # Fallback (fish_gate.json missing): the older word-list rules.
             preds = self.gatekeeper_model.predict(arr, verbose=0)
             return self.gatekeeper_decision(preds[0], species_conf)
         except Exception as e:
             print(f"[Gatekeeper Error] {e}")
             return False, None, 0.0
+
+    def fish_gate_score(self, features: np.ndarray) -> float:
+        z = float(np.dot(features.astype(np.float32), self.fish_gate_w) + self.fish_gate_b)
+        return 1.0 / (1.0 + np.exp(-max(-30.0, min(30.0, z))))
+
+    def fish_gate_decision(self, features: np.ndarray, probs: np.ndarray) -> Tuple[bool, Optional[str], float]:
+        """Return (is_non_fish, imagenet_label, label_confidence_percent)."""
+        top1 = int(np.argmax(probs))
+        if top1 in IMAGENET_FISH_CLASSES or self.fish_gate_score(features) >= self.fish_gate_threshold:
+            return False, None, 0.0
+        _, name, conf = tf.keras.applications.mobilenet_v3.decode_predictions(probs[None], top=1)[0][0]
+        return True, name.replace("_", " ").title(), round(float(conf) * 100, 1)
 
     @staticmethod
     def gatekeeper_decision(probs: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:

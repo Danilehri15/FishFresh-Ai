@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import '../../core/theme_controller.dart';
 
 class MarketView extends StatefulWidget {
   const MarketView({super.key});
@@ -15,6 +16,12 @@ class _MarketViewState extends State<MarketView> {
 
   @override
   Widget build(BuildContext context) {
+    // Colours come from the dark-mode switch itself (not the animated theme),
+    // and the list is rebuilt whenever it flips, so no row keeps old colours.
+    final dark = context.watch<ThemeController>().isDark;
+    final mutedColor = dark ? AppTheme.darkMuted : Colors.grey.shade700;
+    final headingColor = dark ? AppTheme.darkHeading : AppTheme.primaryDark;
+
     final state = context.watch<AppStateProvider>();
     final items = state.marketPrices;
 
@@ -68,10 +75,11 @@ class _MarketViewState extends State<MarketView> {
               )
             else
               ListView.builder(
+                key: ValueKey(dark),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: items.length,
-                itemBuilder: (context, idx) {
+                itemBuilder: (_, idx) {
                   final item = items[idx];
                   int price = item.lahorePkr;
                   if (_selectedCity == 'Karachi') price = item.karachiPkr;
@@ -98,7 +106,7 @@ class _MarketViewState extends State<MarketView> {
                                 ),
                                 Text(
                                   item.category,
-                                  style: TextStyle(fontSize: 11, color: context.mutedText),
+                                  style: TextStyle(fontSize: 11, color: mutedColor),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
@@ -113,7 +121,7 @@ class _MarketViewState extends State<MarketView> {
                             children: [
                               Text(
                                 'Rs. $price',
-                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.headingColor),
+                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: headingColor),
                               ),
                               Text(
                                 item.trend,
