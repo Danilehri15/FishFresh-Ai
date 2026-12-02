@@ -14,6 +14,21 @@ import os
 # 0.50 flags ~6% of known fish and ~20% of simulated unknown species.
 UNKNOWN_SPECIES_THRESHOLD = float(os.getenv("SPECIES_UNKNOWN_THRESHOLD", "0.50"))
 
+# --- Non-fish gatekeeper rules (measured on 1,014 fish + 11 non-fish photos) ---
+# ImageNet's own fish categories: tench..stingray (0-6), barracouta..puffer (389-397).
+IMAGENET_FISH_CLASSES = list(range(0, 7)) + list(range(389, 398))
+# The non-fish word list is ignored when the species model is at least this sure
+# it is one of our fish (ImageNet often mistakes market fish for "sea lion",
+# "water snake", "plastic bag", ... which wrongly rejected 12.5% of real fish).
+# 0.80 rejected fewer real fish (4.5%) but let the dog and bee sample photos
+# through as "salmon" (83% / 91%); 0.95 keeps every non-fish sample rejected.
+SPECIES_VETO_CONF = 0.95
+# Catch-all for non-fish the word list has no word for (e.g. a horse seen as
+# "dingo / sorrel / lion"): ImageNet sees almost no fish AND the species model
+# is unsure.
+MAX_FISH_MASS_FOR_CATCHALL = 0.02
+MAX_SPECIES_CONF_FOR_CATCHALL = 0.60
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
 DEFAULT_IMAGE_SIZE = (224, 224)
@@ -129,15 +144,34 @@ class AIEngine:
         except Exception as e:
             print(f"[AI Engine] Notice on warmup: {e}")
 
-    def check_gatekeeper(self, batch_img: np.ndarray) -> Tuple[bool, Optional[str], float]:
+    def check_gatekeeper(self, batch_img: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:
+        """Return (is_non_fish, detected_label, label_confidence_percent).
+
+        `species_conf` is the species model's top-1 confidence for the same photo.
+        """
         if self.gatekeeper_model is None:
             return False, None, 0.0
         try:
             arr = tf.keras.applications.mobilenet_v3.preprocess_input(batch_img.copy())
             preds = self.gatekeeper_model.predict(arr, verbose=0)
-            top3 = tf.keras.applications.mobilenet_v3.decode_predictions(preds, top=3)[0]
+            return self.gatekeeper_decision(preds[0], species_conf)
+        except Exception as e:
+            print(f"[Gatekeeper Error] {e}")
+            return False, None, 0.0
 
-            NON_FISH_KEYWORDS = {
+    @staticmethod
+    def gatekeeper_decision(probs: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:
+        """Decide fish / non-fish from ImageNet probabilities (1000) + species confidence."""
+        top3 = tf.keras.applications.mobilenet_v3.decode_predictions(probs[None], top=3)[0]
+        top3_idx = [int(i) for i in np.argsort(probs)[::-1][:3]]
+
+        # 1. ImageNet itself sees one of its fish categories -> fish.
+        #    (Exact categories, not word fragments: "eel" used to match "car_wheel",
+        #    "ray" matched "tray", "gar" matched "cougar".)
+        if any(i in IMAGENET_FISH_CLASSES for i in top3_idx):
+            return False, None, 0.0
+
+        NON_FISH_KEYWORDS = {
                 "limousine", "minibus", "minivan", "wagon", "pickup", "cab", "sedan", "coupe",
                 "jeep", "convertible", "racer", "sports_car", "wheel", "tire", "bus", "truck",
                 "car", "vehicle", "motorcycle", "bicycle",
@@ -179,24 +213,20 @@ class AIEngine:
                       "crocodile", "alligator", "lizard", "snake", "turtle", "tortoise", "frog", "toad", "salamander",
             }
 
-            FISH_WHITELIST = {
-                "fish", "ray", "shark", "sturgeon", "gar", "puffer", "eel", "salmon", "trout", 
-                "tench", "barracouta", "coho", "anemone", "stingray", "goldfish"
-            }
-
+        # 2. A non-fish word in the top 3 -> reject, unless the species model is
+        #    confident this is one of our fish.
+        if species_conf < SPECIES_VETO_CONF:
             for _, name, conf in top3:
-                name_lower = name.lower()
-                if any(fw in name_lower for fw in FISH_WHITELIST):
-                    return False, None, 0.0
+                if any(kw in name.lower() for kw in NON_FISH_KEYWORDS):
+                    return True, name.replace("_", " ").title(), round(float(conf) * 100, 1)
 
-            for _, name, conf in top3:
-                name_lower = name.lower()
-                if any(kw in name_lower for kw in NON_FISH_KEYWORDS):
-                    return True, name.replace("_", " ").title(), round(conf * 100, 1)
-            return False, None, 0.0
-        except Exception as e:
-            print(f"[Gatekeeper Error] {e}")
-            return False, None, 0.0
+        # 3. No word matched (e.g. a horse seen as "dingo"): reject when ImageNet
+        #    sees almost no fish and the species model is unsure too.
+        fish_mass = float(probs[IMAGENET_FISH_CLASSES].sum())
+        if fish_mass < MAX_FISH_MASS_FOR_CATCHALL and species_conf < MAX_SPECIES_CONF_FOR_CATCHALL:
+            _, name, conf = top3[0]
+            return True, name.replace("_", " ").title(), round(float(conf) * 100, 1)
+        return False, None, 0.0
 
     def estimate_shelf_life(self, fresh_probability: float, species_key: str) -> Dict[str, Any]:
         p = max(0.0, min(1.0, float(fresh_probability)))
@@ -238,8 +268,15 @@ class AIEngine:
             rgb = pil_img.convert("RGB").resize(DEFAULT_IMAGE_SIZE)
             batch = np.expand_dims(np.array(rgb, dtype=np.float32), axis=0)
 
-        # 1. Gatekeeper Check
-        is_non_fish, detected_name, obj_conf = self.check_gatekeeper(batch)
+        # 1. Species Inference (first: its confidence helps the gatekeeper decide)
+        species_preds = self.species_model.predict(batch, verbose=0)[0]
+        top_idx = int(np.argmax(species_preds))
+        species_key = self.species_labels[top_idx]
+        species_conf = float(species_preds[top_idx])
+        species_info = SPECIES_METADATA_MAP.get(species_key, {})
+
+        # 2. Gatekeeper Check (is this a fish at all?)
+        is_non_fish, detected_name, obj_conf = self.check_gatekeeper(batch, species_conf)
         if is_non_fish:
             return {
                 "image_file": filename,
@@ -249,13 +286,6 @@ class AIEngine:
                 "message": "No valid fish detected in this image. Please upload a clear photo of a whole fish, eye, or gills.",
                 "recommendation": "Please upload a clear photo of a fish (whole fish, eye, or gills)."
             }
-
-        # 2. Species Inference
-        species_preds = self.species_model.predict(batch, verbose=0)[0]
-        top_idx = int(np.argmax(species_preds))
-        species_key = self.species_labels[top_idx]
-        species_conf = float(species_preds[top_idx])
-        species_info = SPECIES_METADATA_MAP.get(species_key, {})
 
         top_indices = np.argsort(species_preds)[::-1][:3]
         top_species_ranking = [
