@@ -1,11 +1,11 @@
 {
-    "name": "fish_fresh_app",
-    "short_name": "fish_fresh_app",
+    "name": "Fish Fresh",
+    "short_name": "Fish Fresh",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#9D5CF6",
+    "theme_color": "#00695C",
+    "description": "AI fish species and freshness scanner, live market prices and a marketplace of approved fish shops.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
