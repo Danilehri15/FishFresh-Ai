@@ -389,7 +389,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
         ),
         subtitle: Text(
           l.fromShop
-              ? 'Approved shop${l.isDemo ? ' · demo data' : ''} · tap to visit'
+              ? 'Approved shop · tap to visit'
               : 'Individual seller (not a registered shop)',
         ),
         trailing: l.fromShop ? const Icon(Icons.chevron_right) : null,
@@ -416,9 +416,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
         ),
         const SizedBox(height: 4),
         Text(
-          l.isDemo
-              ? 'Demo listing: the number below is a placeholder.'
-              : 'Agree the price, pickup or delivery directly with the seller.',
+          'Agree the price, pickup or delivery directly with the seller.',
           style: TextStyle(fontSize: 12, color: context.mutedText),
         ),
         const SizedBox(height: 10),
@@ -430,12 +428,13 @@ class _ListingDetailViewState extends State<ListingDetailView> {
               'Hi, I saw your ${l.speciesName} (Rs. ${l.pricePerKg}/kg) on Fish Fresh. Is it still available?',
         ),
         const SizedBox(height: 6),
-        Center(
-          child: Text(
-            l.phone,
-            style: TextStyle(fontSize: 12, color: context.mutedText),
+        if (!l.isDemo) // starter shops have placeholder numbers
+          Center(
+            child: Text(
+              l.phone,
+              style: TextStyle(fontSize: 12, color: context.mutedText),
+            ),
           ),
-        ),
       ],
     );
   }

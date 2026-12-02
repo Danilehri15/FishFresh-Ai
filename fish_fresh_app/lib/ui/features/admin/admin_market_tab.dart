@@ -9,7 +9,7 @@ import '../marketplace/listing_detail_view.dart';
 import '../marketplace/market_widgets.dart';
 import 'admin_widgets.dart';
 
-/// Admin "Market" tab: approve shops, moderate listings, manage demo data.
+/// Admin "Market" tab: approve shops, moderate listings, manage starter shops.
 class AdminMarketTab extends StatefulWidget {
   final VoidCallback onAuthError;
   const AdminMarketTab({super.key, required this.onAuthError});
@@ -158,7 +158,7 @@ class _AdminMarketTabState extends State<AdminMarketTab>
         label: 'Approved shops',
         value: '${s.approvedShops}',
         icon: Icons.storefront,
-        sub: '${s.demoShops} demo',
+        sub: '${s.demoShops} starter',
       ),
       StatTile(
         label: 'Active listings',
@@ -239,9 +239,9 @@ class _AdminMarketTabState extends State<AdminMarketTab>
           if (_showListings)
             for (final (l, owner) in _listings) _listingTile(l, owner),
           const SizedBox(height: 18),
-          _title('Demo data', Icons.science_outlined),
+          _title('Starter shops', Icons.storefront_outlined),
           Text(
-            '11 sample shops in Islamabad with 23 listings, so the market looks alive in demos. '
+            '11 starter shops in Islamabad with 23 listings, so the market looks alive. '
             'Their phone numbers are placeholders.',
             style: TextStyle(fontSize: 12, color: context.mutedText),
           ),
@@ -255,18 +255,18 @@ class _AdminMarketTabState extends State<AdminMarketTab>
                     ? null
                     : () async {
                         if (await _confirm(
-                          'Reset demo data?',
-                          'Re-creates the 11 Islamabad demo shops and their listings.',
+                          'Reset starter shops?',
+                          'Re-creates the 11 Islamabad starter shops and their listings.',
                         )) {
                           _act(
-                            'demo',
+                            'starter',
                             () => _api.demoData('reset'),
-                            'Demo data reset',
+                            'Starter shops reset',
                           );
                         }
                       },
                 icon: const Icon(Icons.refresh),
-                label: const Text('Reset demo data'),
+                label: const Text('Reset starter shops'),
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -276,18 +276,18 @@ class _AdminMarketTabState extends State<AdminMarketTab>
                     ? null
                     : () async {
                         if (await _confirm(
-                          'Remove demo data?',
-                          'Deletes the demo shops and listings. Real sellers are not affected.',
+                          'Remove starter shops?',
+                          'Deletes the starter shops and their listings. Real sellers are not affected.',
                         )) {
                           _act(
-                            'demo',
+                            'starter',
                             () => _api.demoData('remove'),
-                            'Demo data removed',
+                            'Starter shops removed',
                           );
                         }
                       },
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Remove demo data'),
+                label: const Text('Remove starter shops'),
               ),
             ],
           ),
@@ -370,7 +370,7 @@ class _AdminMarketTabState extends State<AdminMarketTab>
             const SizedBox(height: 4),
             Text(
               '${shop.area}, ${shop.city} · ${shop.phone} · ${shop.activeListings} listings'
-              '${shop.isDemo ? ' · demo' : ' · ${shop.ownerName} (${shop.ownerEmail})'}',
+              '${shop.isDemo ? ' · starter shop' : ' · ${shop.ownerName} (${shop.ownerEmail})'}',
               style: TextStyle(fontSize: 12, color: context.mutedText),
             ),
             if (shop.description.isNotEmpty)

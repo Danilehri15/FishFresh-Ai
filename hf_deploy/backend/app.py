@@ -389,5 +389,5 @@ app.include_router(market_router)
 
 @app.on_event("startup")
 def seed_marketplace_demo():
-    # Islamabad demo shops are added once (in the background, so startup stays fast).
+    # Islamabad starter shops are added once (in the background, so startup stays fast).
     threading.Thread(target=seed_demo_if_empty, args=(market_service_mp,), daemon=True).start()

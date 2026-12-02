@@ -135,12 +135,6 @@ class _ShopViewState extends State<ShopView> {
                           '${s.activeListings} fish listed',
                           context.accentColor,
                         ),
-                        if (s.isDemo)
-                          _pill(
-                            Icons.science_outlined,
-                            'Demo shop',
-                            context.mutedText,
-                          ),
                       ],
                     ),
                     if (s.description.isNotEmpty) ...[
@@ -220,15 +214,16 @@ class _ShopViewState extends State<ShopView> {
                           'Hi ${s.name}, I found your shop on Fish Fresh. What fresh fish do you have today?',
                     ),
                     const SizedBox(height: 4),
-                    Center(
-                      child: Text(
-                        s.isDemo ? '${s.phone} (demo placeholder)' : s.phone,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.mutedText,
+                    if (!s.isDemo) // starter shops have placeholder numbers
+                      Center(
+                        child: Text(
+                          s.phone,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.mutedText,
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 18),
                     Text(
                       'Fish for sale',

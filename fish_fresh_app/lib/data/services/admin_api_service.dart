@@ -214,7 +214,7 @@ class AdminApiService {
     }
   }
 
-  /// action: "reset" (re-create the Islamabad demo shops) or "remove".
+  /// action: "reset" (re-create the Islamabad starter shops) or "remove".
   Future<void> demoData(String action) =>
       _post('/api/admin/market/demo?action=$action');
 }

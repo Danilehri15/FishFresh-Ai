@@ -54,7 +54,9 @@ class _HeatmapViewState extends State<HeatmapView> {
       final avoid = await _apiService.fetchAvoidMarkets(city: _selectedCity);
       List<MarketShop> shops = [];
       try {
-        shops = await MarketplaceApiService.instance.fetchShops(city: _selectedCity);
+        shops = await MarketplaceApiService.instance.fetchShops(
+          city: _selectedCity,
+        );
       } catch (_) {} // the heatmap still works if the marketplace is offline
 
       int total = 0;
@@ -87,19 +89,30 @@ class _HeatmapViewState extends State<HeatmapView> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.storefront, color: shop.premium ? goldColor : Colors.blue, size: 30),
+                  Icon(
+                    Icons.storefront,
+                    color: shop.premium ? goldColor : Colors.blue,
+                    size: 30,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(shop.name,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      shop.name,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                   const Icon(Icons.verified, color: Colors.blue, size: 20),
                 ],
               ),
               const SizedBox(height: 6),
-              Text('${shop.area}, ${shop.city} · ${shop.activeListings} fish listed'
-                  '${shop.premium ? ' · Premium seller' : ''}${shop.isDemo ? ' · demo' : ''}',
-                  style: TextStyle(color: ctx.mutedText)),
+              Text(
+                '${shop.area}, ${shop.city} · ${shop.activeListings} fish listed'
+                '${shop.premium ? ' · Premium seller' : ''}',
+                style: TextStyle(color: ctx.mutedText),
+              ),
               if (shop.description.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(shop.description),
@@ -112,7 +125,12 @@ class _HeatmapViewState extends State<HeatmapView> {
                   label: const Text('Visit shop'),
                   onPressed: () {
                     Navigator.pop(ctx);
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => ShopView(shopId: shop.id)));
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShopView(shopId: shop.id),
+                      ),
+                    );
                   },
                 ),
               ),
@@ -389,7 +407,11 @@ class _HeatmapViewState extends State<HeatmapView> {
                       ),
                       const SizedBox(width: 4),
                       FilterChip(
-                        avatar: const Icon(Icons.storefront, size: 18, color: Colors.blue),
+                        avatar: const Icon(
+                          Icons.storefront,
+                          size: 18,
+                          color: Colors.blue,
+                        ),
                         label: Text('Fish shops (${_shops.length})'),
                         selected: _showShops,
                         onSelected: (v) => setState(() => _showShops = v),
@@ -487,21 +509,36 @@ class _HeatmapViewState extends State<HeatmapView> {
                               markers: [
                                 for (final shop in _shops)
                                   Marker(
-                                    point: LatLng(shop.latitude, shop.longitude),
+                                    point: LatLng(
+                                      shop.latitude,
+                                      shop.longitude,
+                                    ),
                                     width: 34,
                                     height: 34,
                                     child: GestureDetector(
                                       onTap: () => _showShopDetails(shop),
                                       child: Container(
                                         decoration: BoxDecoration(
-                                          color: shop.premium ? goldColor : Colors.blue,
+                                          color: shop.premium
+                                              ? goldColor
+                                              : Colors.blue,
                                           shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2),
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: 2,
+                                          ),
                                           boxShadow: [
-                                            BoxShadow(color: Colors.black.withAlpha(60), blurRadius: 4),
+                                            BoxShadow(
+                                              color: Colors.black.withAlpha(60),
+                                              blurRadius: 4,
+                                            ),
                                           ],
                                         ),
-                                        child: const Icon(Icons.storefront, color: Colors.white, size: 18),
+                                        child: const Icon(
+                                          Icons.storefront,
+                                          color: Colors.white,
+                                          size: 18,
+                                        ),
                                       ),
                                     ),
                                   ),

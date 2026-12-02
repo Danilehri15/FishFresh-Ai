@@ -40,7 +40,7 @@ Future<void> contactVendor(
     messenger.showSnackBar(
       const SnackBar(
         content: Text(
-          'This is a demo shop: its phone number is a placeholder.',
+          'This shop is not taking calls or WhatsApp messages through Fish Fresh yet.',
         ),
       ),
     );

@@ -283,7 +283,7 @@ class MarketplaceService:
         }
         if admin:
             owner = self.db.users.find_one({"user_id": s.get("owner_id")}, {"email": 1, "name": 1}) or {}
-            out["owner_email"] = owner.get("email", "demo" if s.get("is_demo") else "")
+            out["owner_email"] = owner.get("email", "starter shop" if s.get("is_demo") else "")
             out["owner_name"] = owner.get("name", "")
             out["reviewed_by"] = s.get("reviewed_by", "")
             out["cnic_sides"] = sorted(d["side"] for d in self.db.market_shop_cnic.find(
@@ -625,7 +625,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         for d in docs:
             j = svc.listing_json(d)
             owner = cloud_db.db.users.find_one({"user_id": d.get("owner_id")}, {"email": 1}) or {}
-            j["owner_email"] = owner.get("email", "demo" if d.get("is_demo") else "")
+            j["owner_email"] = owner.get("email", "starter shop" if d.get("is_demo") else "")
             out.append(j)
         return {"total": len(out), "listings": out}
 
@@ -648,7 +648,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
     return router, svc
 
 
-# ------------------------------------------------------------------ demo data
+# ------------------------------------------------------------------ starter shops
 
 DEMO_SHOPS = [
     # name, area, address, lat, lng, premium, description
@@ -713,7 +713,7 @@ def remove_demo(cloud_db) -> int:
 
 
 def seed_demo(svc: MarketplaceService) -> int:
-    """Insert the Islamabad demo shops and listings. Contact details are placeholders."""
+    """Insert the Islamabad starter shops and listings. Contact details are placeholders."""
     db = svc.db
     now = _now()
     shop_ids = []
@@ -726,7 +726,7 @@ def seed_demo(svc: MarketplaceService) -> int:
             "phone": f"0300 0000{k + 1:03d}", "whatsapp": True, "description": desc,
             "status": "approved", "is_demo": True, "premium": premium,
             "created_at": now - timedelta(days=30 - k), "reviewed_at": now - timedelta(days=29 - k),
-            "reviewed_by": "demo data",
+            "reviewed_by": "Fish Fresh",
         })
     for k, (si, species, price, kg, photo, verify, desc) in enumerate(DEMO_LISTINGS):
         sid, sname = shop_ids[si]
@@ -744,8 +744,8 @@ def seed_demo(svc: MarketplaceService) -> int:
             try:
                 svc.run_ai_check(doc)  # real model result, not made up
             except Exception as e:
-                print(f"[Market] demo AI check failed for {doc['listing_id']}: {e}")
-    print(f"[Market] Seeded {len(DEMO_SHOPS)} demo shops and {len(DEMO_LISTINGS)} demo listings (Islamabad)")
+                print(f"[Market] starter-shop AI check failed for {doc['listing_id']}: {e}")
+    print(f"[Market] Added {len(DEMO_SHOPS)} starter shops and {len(DEMO_LISTINGS)} listings (Islamabad)")
     return len(DEMO_SHOPS)
 
 
@@ -757,4 +757,4 @@ def seed_demo_if_empty(svc: MarketplaceService):
         if svc.db.market_shops.count_documents({"is_demo": True}) == 0:
             seed_demo(svc)
     except Exception as e:
-        print(f"[Market] demo seed notice: {e}")
+        print(f"[Market] starter shops notice: {e}")
