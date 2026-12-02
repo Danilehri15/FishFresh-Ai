@@ -18,13 +18,9 @@ class _ScannerViewState extends State<ScannerView> {
   final ImagePicker _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
   String _selectedFileName = '';
-  final int _selectedOrganIndex = 0; // 0: Whole Fish, 1: Eye Crop, 2: Gill Crop
-
-  final List<String> _organGuides = [
-    "Whole Body: Position the entire fish horizontally inside the frame.",
-    "Eye Inspection: Focus closely on the pupil clarity and cornea.",
-    "Gill Inspection: Gently open gill operculum to scan red/brown color."
-  ];
+  static const String _guide =
+      'Place the whole raw fish in the photo: clear, close-up, in good light, '
+      'with the entire fish inside the frame.';
 
   Future<void> _pickImage(ImageSource source) async {
     try {
@@ -101,10 +97,10 @@ class _ScannerViewState extends State<ScannerView> {
                 children: [
                   const Icon(Icons.info_outline, color: Colors.blue, size: 18),
                   const SizedBox(width: 8),
-                  Expanded(
+                  const Expanded(
                     child: Text(
-                      _organGuides[_selectedOrganIndex],
-                      style: const TextStyle(fontSize: 12, color: Colors.black87),
+                      _guide,
+                      style: TextStyle(fontSize: 12, color: Colors.black87),
                     ),
                   ),
                 ],
@@ -153,7 +149,7 @@ class _ScannerViewState extends State<ScannerView> {
                           Icon(Icons.add_a_photo_outlined, size: 54, color: Colors.grey[400]),
                           const SizedBox(height: 12),
                           const Text(
-                            'Capture or upload a fish photo',
+                            'Take or upload a photo of a whole raw fish',
                             style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
                           ),
                           const SizedBox(height: 4),

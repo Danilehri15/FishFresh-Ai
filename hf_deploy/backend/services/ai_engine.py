@@ -283,8 +283,8 @@ class AIEngine:
                 "status": "REJECTED",
                 "is_fish": False,
                 "reason": "Non-fish image detected.",
-                "message": "No valid fish detected in this image. Please upload a clear photo of a whole fish, eye, or gills.",
-                "recommendation": "Please upload a clear photo of a fish (whole fish, eye, or gills)."
+                "message": "No clear fish detected in this image. Please upload a clear, close-up photo of a whole raw fish.",
+                "recommendation": "Place the whole raw fish in the photo: clear, close-up and in good light."
             }
 
         top_indices = np.argsort(species_preds)[::-1][:3]

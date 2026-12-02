@@ -36,7 +36,7 @@ class ScanResponse {
         rejectionReason: json['reason'] ?? 'Non-fish image detected.',
         message:
             json['message'] ??
-            'Please upload a clear photo of a fish (whole fish, eye, or gills).',
+            'Please upload a clear, close-up photo of a whole raw fish.',
         scannedAt: scannedAt,
       );
     }

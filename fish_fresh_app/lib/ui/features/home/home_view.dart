@@ -213,7 +213,7 @@ class HomeView extends StatelessWidget {
                                 ),
                                 SizedBox(height: 8),
                                 Text(
-                                  'Fish, Eye, or Gills',
+                                  'Whole Raw Fish',
                                   style: TextStyle(
                                     color: Colors.white70,
                                     fontSize: 14,
