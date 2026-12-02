@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../data/models/market_models.dart';
@@ -28,41 +30,147 @@ String _intl(String phone) {
   return digits;
 }
 
+/// Call: Android opens the phone app with the number filled in; the website
+/// shows the number in a dialog (with Copy). WhatsApp opens WhatsApp (the app
+/// on phones, WhatsApp Web / desktop on computers) with a ready message.
+/// Starter shops have placeholder numbers, so they are never dialled.
 Future<void> contactVendor(
   BuildContext context, {
   required String phone,
   required bool isDemo,
   required bool whatsapp,
   required String message,
+  String name = '',
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
   if (isDemo) {
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text(
+    await _infoDialog(
+      context,
+      icon: Icons.phone_disabled,
+      title: name.isEmpty ? 'Not available yet' : name,
+      body:
           'This shop is not taking calls or WhatsApp messages through Fish Fresh yet.',
-        ),
-      ),
     );
     return;
   }
-  final uri = whatsapp
-      ? Uri.parse(
-          'https://wa.me/${_intl(phone)}?text=${Uri.encodeComponent(message)}',
-        )
-      : Uri(scheme: 'tel', path: phone.replaceAll(' ', ''));
-  try {
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok) throw Exception();
-  } catch (_) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Could not open ${whatsapp ? 'WhatsApp' : 'the dialer'}. Number: $phone',
-        ),
-      ),
+  if (whatsapp) {
+    final uri = Uri.parse(
+      'https://wa.me/${_intl(phone)}?text=${Uri.encodeComponent(message)}',
+    );
+    if (!await _launch(uri) && context.mounted) {
+      await showNumberDialog(
+        context,
+        phone: phone,
+        name: name,
+        note: 'Could not open WhatsApp.',
+      );
+    }
+    return;
+  }
+  if (kIsWeb) {
+    await showNumberDialog(context, phone: phone, name: name);
+    return;
+  }
+  final tel = Uri(
+    scheme: 'tel',
+    path: phone.replaceAll(RegExp(r'[^0-9+]'), ''),
+  );
+  if (!await _launch(tel) && context.mounted) {
+    await showNumberDialog(
+      context,
+      phone: phone,
+      name: name,
+      note: 'Could not open the phone app.',
     );
   }
+}
+
+Future<bool> _launch(Uri uri) async {
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The seller's number, large and copyable.
+Future<void> showNumberDialog(
+  BuildContext context, {
+  required String phone,
+  String name = '',
+  String? note,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(Icons.call, size: 36, color: ctx.accentColor),
+      title: Text(name.isEmpty ? 'Call the seller' : 'Call $name'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (note != null) ...[
+            Text(note, style: TextStyle(fontSize: 12, color: ctx.mutedText)),
+            const SizedBox(height: 8),
+          ],
+          SelectableText(
+            phone,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1,
+              color: ctx.headingColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Call this number from your phone.',
+            style: TextStyle(fontSize: 12, color: ctx.mutedText),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: phone));
+            if (ctx.mounted) {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text('Copied $phone')));
+            }
+          },
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Copy number'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _infoDialog(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String body,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(icon, size: 36, color: ctx.mutedText),
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 }
 
 class ContactButtons extends StatelessWidget {
@@ -70,6 +178,7 @@ class ContactButtons extends StatelessWidget {
   final bool whatsapp;
   final bool isDemo;
   final String message;
+  final String name; // shown in the call dialog
 
   const ContactButtons({
     super.key,
@@ -77,10 +186,19 @@ class ContactButtons extends StatelessWidget {
     required this.whatsapp,
     required this.isDemo,
     required this.message,
+    this.name = '',
   });
 
   @override
   Widget build(BuildContext context) {
+    void contact(bool viaWhatsApp) => contactVendor(
+      context,
+      phone: phone,
+      isDemo: isDemo,
+      whatsapp: viaWhatsApp,
+      message: message,
+      name: name,
+    );
     return Row(
       children: [
         Expanded(
@@ -97,13 +215,7 @@ class ContactButtons extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            onPressed: () => contactVendor(
-              context,
-              phone: phone,
-              isDemo: isDemo,
-              whatsapp: false,
-              message: message,
-            ),
+            onPressed: () => contact(false),
           ),
         ),
         if (whatsapp) ...[
@@ -120,13 +232,7 @@ class ContactButtons extends StatelessWidget {
                 'WhatsApp',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
-              onPressed: () => contactVendor(
-                context,
-                phone: phone,
-                isDemo: isDemo,
-                whatsapp: true,
-                message: message,
-              ),
+              onPressed: () => contact(true),
             ),
           ),
         ],

@@ -247,10 +247,19 @@ class MyMarket {
   final List<MarketListing> listings;
   final SellerLimits limits;
 
-  MyMarket({required this.shop, required this.listings, required this.limits});
+  /// Only an approved shop can post listings.
+  final bool canList;
+
+  MyMarket({
+    required this.shop,
+    required this.listings,
+    required this.limits,
+    required this.canList,
+  });
 
   factory MyMarket.fromJson(Map<String, dynamic> j) => MyMarket(
     shop: j['shop'] == null ? null : MarketShop.fromJson(j['shop']),
+    canList: j['can_list'] ?? false,
     listings: [
       for (final l in j['listings'] as List) MarketListing.fromJson(l),
     ],

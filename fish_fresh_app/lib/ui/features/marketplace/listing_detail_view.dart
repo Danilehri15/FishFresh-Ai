@@ -45,7 +45,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       final l = await _api.verifyWithAi(widget.listingId, _userId);
       if (!mounted) return;
       setState(() => _l = l);
-      showAiResultDialog(context, l.aiCheck);
+      showAiResultDialog(context, l.aiCheck, forSeller: l.isMine);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -211,7 +211,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       body = Text(
         l.isMine
             ? 'Verify this fish with our AI: it checks the species and freshness from your photo and adds a badge buyers trust.'
-            : 'The seller has not verified this fish with Fish Fresh AI yet. Check it in person, or ask for a fresh photo.',
+            : "This fish has not been checked by Fish Fresh AI yet. Run our AI on the seller's photo to see its species and freshness.",
         style: TextStyle(color: context.textColor, fontSize: 13),
       );
     } else if (!c.isVerified) {
@@ -311,7 +311,8 @@ class _ListingDetailViewState extends State<ListingDetailView> {
           ),
           const SizedBox(height: 10),
           body,
-          if (l.isMine) ...[
+          // The seller can (re)check any time; buyers can check an unchecked listing.
+          if (l.isMine || c == null) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -330,6 +331,8 @@ class _ListingDetailViewState extends State<ListingDetailView> {
                 label: Text(
                   _busy
                       ? 'Fish Fresh AI is checking…'
+                      : !l.isMine
+                      ? 'Check this fish with Fish Fresh AI'
                       : c == null
                       ? 'Verify freshness with AI'
                       : 'Check again with AI',
@@ -424,6 +427,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
           phone: l.phone,
           whatsapp: l.whatsapp,
           isDemo: l.isDemo,
+          name: l.sellerName,
           message:
               'Hi, I saw your ${l.speciesName} (Rs. ${l.pricePerKg}/kg) on Fish Fresh. Is it still available?',
         ),
@@ -470,7 +474,11 @@ class _ListingDetailViewState extends State<ListingDetailView> {
 }
 
 /// Shown after an AI check: the badge the listing just got.
-void showAiResultDialog(BuildContext context, AiCheck? c) {
+void showAiResultDialog(
+  BuildContext context,
+  AiCheck? c, {
+  bool forSeller = true,
+}) {
   if (c == null) return;
   final ok = c.isFresh;
   showDialog<void>(
@@ -494,9 +502,15 @@ void showAiResultDialog(BuildContext context, AiCheck? c) {
       ),
       content: Text(
         !c.isVerified
-            ? 'Our AI could not see a clear whole fish. Upload a close-up photo of the whole raw fish and check again.'
+            ? (forSeller
+                  ? 'Our AI could not see a clear whole fish. Upload a close-up photo of the whole raw fish and check again.'
+                  : 'Our AI could not see a clear whole fish in the seller\'s photo. Ask the seller for a clearer photo.')
             : '${c.speciesName}${c.unknownSpecies ? '' : ' (${c.speciesConfidence.round()}% sure)'} · ${c.qualityGrade}.'
-                  '${ok ? '\nBuyers will see the "AI Fresh" badge on your listing.' : '\nBuyers will see this result on your listing.'}',
+                  '${!forSeller
+                      ? '\nThis result is now shown on the listing for everyone.'
+                      : ok
+                      ? '\nBuyers will see the "AI Fresh" badge on your listing.'
+                      : '\nBuyers will see this result on your listing.'}',
       ),
       actions: [
         TextButton(

@@ -210,6 +210,7 @@ class _ShopViewState extends State<ShopView> {
                       phone: s.phone,
                       whatsapp: s.whatsapp,
                       isDemo: s.isDemo,
+                      name: s.name,
                       message:
                           'Hi ${s.name}, I found your shop on Fish Fresh. What fresh fish do you have today?',
                     ),

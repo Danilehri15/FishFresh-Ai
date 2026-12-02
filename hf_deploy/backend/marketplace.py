@@ -1,6 +1,7 @@
-"""Fish marketplace: anyone can list fish; opening a shop needs admin approval.
+"""Fish marketplace for approved fish shops.
 
-Buyers contact sellers directly (call / WhatsApp) - there is no in-app ordering.
+Only approved shops can list fish: a user applies for a shop (with CNIC), an
+admin approves it, then the shop can post listings. Buyers contact sellers directly (call / WhatsApp) - there is no in-app ordering.
 A listing photo can be sent to the AI ("Verify freshness with AI"), which stores
 the species, freshness and shelf-life result as a badge on the listing.
 
@@ -78,6 +79,9 @@ def compress_id_photo(data: bytes) -> bytes:
         im.save(buf, "JPEG", quality=88)
         return buf.getvalue()
 
+
+SHOP_REQUIRED_MSG = ("Only approved shops can list fish. Open a shop from 'My Shop & Listings' "
+                     "and you can start listing once an admin approves it.")
 
 PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{8,16}$")
 
@@ -163,6 +167,10 @@ class UserOnlyRequest(BaseModel):
     user_id: str
 
 
+class AiCheckRequest(BaseModel):
+    user_id: str = ""  # optional: buyers may check without logging in
+
+
 class ListingStatusRequest(BaseModel):
     user_id: str
     status: str  # active | sold | removed
@@ -223,7 +231,16 @@ class MarketplaceService:
         }
 
     def _active_filter(self) -> Dict[str, Any]:
-        return {"status": "active", "$or": [{"expires_at": None}, {"expires_at": {"$gt": _now()}}]}
+        """Listings buyers can see: active, not expired, and from an approved shop
+        (a suspended shop's listings lose their shop_id and disappear)."""
+        return {"status": "active", "shop_id": {"$ne": None},
+                "$or": [{"expires_at": None}, {"expires_at": {"$gt": _now()}}]}
+
+    def approved_shop(self, user_id: str) -> Dict[str, Any]:
+        shop = self.db.market_shops.find_one({"owner_id": user_id, "status": "approved"})
+        if not shop:
+            raise HTTPException(status_code=403, detail=SHOP_REQUIRED_MSG)
+        return shop
 
     def listing_json(self, d: Dict[str, Any], viewer: Optional[str] = None) -> Dict[str, Any]:
         ai = d.get("ai_check")
@@ -395,22 +412,19 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
     @router.post("/api/market/listings")
     async def create_listing(
         user_id: str = Form(...), species: str = Form(...), price_per_kg: float = Form(...),
-        quantity_kg: float = Form(...), city: str = Form(...), area: str = Form(""),
-        phone: str = Form(...), whatsapp: bool = Form(True), description: str = Form(""),
+        quantity_kg: float = Form(...), description: str = Form(""),
         verify_with_ai: bool = Form(False), file: UploadFile = File(...),
     ):
-        user = svc.require_user(user_id)
+        # Only fish details come from the form; city, area, phone and WhatsApp
+        # are the approved shop's own details.
+        svc.require_user(user_id)
+        shop = svc.approved_shop(user_id)
         if species != "other" and species not in SPECIES_METADATA_MAP:
             raise HTTPException(status_code=400, detail="Unknown species.")
-        if city not in CITIES:
-            raise HTTPException(status_code=400, detail="Please choose a supported city.")
         if not 50 <= price_per_kg <= 20000:
             raise HTTPException(status_code=400, detail="Price must be between Rs. 50 and Rs. 20,000 per kg.")
         if not 0.5 <= quantity_kg <= 2000:
             raise HTTPException(status_code=400, detail="Quantity must be between 0.5 and 2,000 kg.")
-        phone = phone.strip()
-        if not PHONE_RE.match(phone):
-            raise HTTPException(status_code=400, detail="Please enter a valid phone number, e.g. 0300 1234567.")
         lim = svc.limits(user_id)
         if lim["active"] >= lim["max_active"]:
             more = "" if lim["premium"] else " Upgrade to Premium for up to 20 active listings."
@@ -424,21 +438,20 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         except Exception:
             raise HTTPException(status_code=400, detail="That file is not a valid image.")
 
-        shop = cloud_db.db.market_shops.find_one({"owner_id": user_id, "status": "approved"})
         now = _now()
         doc = {
             "listing_id": uuid.uuid4().hex[:12],
             "owner_id": user_id,
-            "seller_name": shop["name"] if shop else user.get("name", "Seller"),
-            "shop_id": shop["shop_id"] if shop else None,
-            "shop_name": shop["name"] if shop else None,
+            "seller_name": shop["name"],
+            "shop_id": shop["shop_id"],
+            "shop_name": shop["name"],
             "species": species,
             "price_per_kg": round(float(price_per_kg)),
             "quantity_kg": round(float(quantity_kg), 1),
-            "city": city,
-            "area": area.strip()[:60],
-            "phone": phone,
-            "whatsapp": bool(whatsapp),
+            "city": shop["city"],
+            "area": shop.get("area", ""),
+            "phone": shop.get("phone", ""),
+            "whatsapp": bool(shop.get("whatsapp")),
             "description": description.strip()[:300],
             "featured": lim["premium"],
             "is_demo": False,
@@ -456,11 +469,27 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         return svc.listing_json(doc, user_id)
 
     @router.post("/api/market/listings/{listing_id}/ai-check")
-    def verify_listing(listing_id: str, payload: UserOnlyRequest):
-        svc.require_user(payload.user_id)
+    def verify_listing(listing_id: str, payload: AiCheckRequest):
+        """Run the AI on the listing photo and store the result as its badge.
+
+        The seller can (re)check their own listing at any time. Anyone else (a
+        buyer) can check a visible listing that has no AI result yet; the result
+        is the model's verdict on the seller's photo, so it is saved for everyone.
+        """
+        svc.require_db()
         d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
-        if not d or d.get("owner_id") != payload.user_id:
+        if not d or d.get("status") == "removed":
             raise HTTPException(status_code=404, detail="Listing not found.")
+        is_owner = bool(payload.user_id) and d.get("owner_id") == payload.user_id
+        if is_owner:
+            svc.require_user(payload.user_id)
+        else:
+            visible = cloud_db.db.market_listings.count_documents(
+                {**svc._active_filter(), "listing_id": listing_id})
+            if not visible:
+                raise HTTPException(status_code=404, detail="Listing not found.")
+            if d.get("ai_check"):  # already checked: just return the stored result
+                return svc.listing_json(d, payload.user_id)
         svc.run_ai_check(d)
         return svc.listing_json(cloud_db.db.market_listings.find_one({"listing_id": listing_id}), payload.user_id)
 
@@ -474,6 +503,8 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             raise HTTPException(status_code=404, detail="Listing not found.")
         update: Dict[str, Any] = {"status": payload.status}
         if payload.status == "active":  # relist: fresh expiry, counts against the limit
+            shop = svc.approved_shop(payload.user_id)
+            update.update({"shop_id": shop["shop_id"], "shop_name": shop["name"], "seller_name": shop["name"]})
             lim = svc.limits(payload.user_id)
             if lim["active"] >= lim["max_active"]:
                 raise HTTPException(status_code=403, detail=f"Active listing limit reached ({lim['max_active']}).")
@@ -489,6 +520,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         docs = cloud_db.db.market_listings.find({"owner_id": user_id, "status": {"$ne": "removed"}}) \
             .sort("created_at", -1).limit(100)
         return {"shop": svc.shop_json(shop) if shop else None,
+                "can_list": bool(shop and shop.get("status") == "approved"),
                 "listings": [svc.listing_json(d, user_id) for d in docs],
                 "limits": svc.limits(user_id)}
 

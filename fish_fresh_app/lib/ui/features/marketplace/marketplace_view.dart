@@ -56,9 +56,9 @@ Future<bool?> openSellerArea(BuildContext context, Widget page) async {
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.lock_outline),
-        title: const Text('Log in to sell'),
+        title: const Text('Log in to open a shop'),
         content: const Text(
-          'Create a free account or log in from the Account tab to list fish or open a shop.',
+          'Create a free account or log in from the Account tab, then open your fish shop.',
         ),
         actions: [
           TextButton(
@@ -227,7 +227,7 @@ class _MarketplaceViewState extends State<MarketplaceView>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Selling fish?',
+                  'Own a fish shop?',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 16,
@@ -236,7 +236,7 @@ class _MarketplaceViewState extends State<MarketplaceView>
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'List it in a minute and let our AI prove it\'s fresh.',
+                  'Open your shop on Fish Fresh and let our AI prove your fish is fresh.',
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],

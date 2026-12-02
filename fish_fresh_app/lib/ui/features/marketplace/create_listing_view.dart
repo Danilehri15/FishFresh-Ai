@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
+import 'shop_apply_view.dart';
 
 class CreateListingView extends StatefulWidget {
   const CreateListingView({super.key});
@@ -24,23 +25,42 @@ class _CreateListingViewState extends State<CreateListingView> {
   final _form = GlobalKey<FormState>();
   final _price = TextEditingController();
   final _qty = TextEditingController();
-  final _area = TextEditingController();
-  final _phone = TextEditingController();
   final _desc = TextEditingController();
   final _picker = ImagePicker();
 
   Uint8List? _photo;
   String _filename = 'fish.jpg';
   String _species = 'rohu';
-  String _city = 'Islamabad';
-  bool _whatsapp = true;
   bool _verifyWithAi = true;
   bool _sending = false;
   String? _error;
 
+  // Only approved shops can list: check the user's shop before showing the form.
+  MyMarket? _mine;
+  String? _gateError;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkShop();
+  }
+
+  Future<void> _checkShop() async {
+    setState(() => _gateError = null);
+    try {
+      final mine = await MarketplaceApiService.instance.fetchMine(
+        context.read<AppStateProvider>().userId,
+      );
+      if (!mounted) return;
+      setState(() => _mine = mine);
+    } catch (e) {
+      if (mounted) setState(() => _gateError = '$e');
+    }
+  }
+
   @override
   void dispose() {
-    for (final c in [_price, _qty, _area, _phone, _desc]) {
+    for (final c in [_price, _qty, _desc]) {
       c.dispose();
     }
     super.dispose();
@@ -85,10 +105,6 @@ class _CreateListingViewState extends State<CreateListingView> {
         species: _species,
         pricePerKg: int.parse(_price.text.trim()),
         quantityKg: double.parse(_qty.text.trim()),
-        city: _city,
-        area: _area.text.trim(),
-        phone: _phone.text.trim(),
-        whatsapp: _whatsapp,
         description: _desc.text.trim(),
         verifyWithAi: _verifyWithAi,
         photo: _photo!,
@@ -119,8 +135,14 @@ class _CreateListingViewState extends State<CreateListingView> {
   Widget build(BuildContext context) {
     final premium =
         context.watch<AppStateProvider>().subscription?.isPremium ?? false;
+    if (_mine == null || !_mine!.canList) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Sell Fish')),
+        body: _gate(),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(title: const Text('Sell Fish')),
+      appBar: AppBar(title: Text('Sell Fish · ${_mine!.shop!.name}')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -129,6 +151,8 @@ class _CreateListingViewState extends State<CreateListingView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
               children: [
+                _shopInfo(_mine!.shop!),
+                const SizedBox(height: 14),
                 _photoBox(),
                 const SizedBox(height: 10),
                 Row(
@@ -215,69 +239,13 @@ class _CreateListingViewState extends State<CreateListingView> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _city,
-                        decoration: const InputDecoration(
-                          labelText: 'City',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          for (final c in marketCities)
-                            DropdownMenuItem(value: c, child: Text(c)),
-                        ],
-                        onChanged: _sending
-                            ? null
-                            : (v) => setState(() => _city = v!),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _area,
-                        decoration: const InputDecoration(
-                          labelText: 'Area / market',
-                          hintText: 'e.g. G-9 Markaz',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone for buyers',
-                    hintText: '0300 1234567',
-                    prefixIcon: Icon(Icons.call),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      RegExp(
-                        r'^\+?[0-9][0-9 \-]{8,16}$',
-                      ).hasMatch((v ?? '').trim())
-                      ? null
-                      : 'Enter a valid number, e.g. 0300 1234567',
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _whatsapp,
-                  onChanged: _sending
-                      ? null
-                      : (v) => setState(() => _whatsapp = v),
-                  title: const Text('Buyers can message me on WhatsApp'),
-                ),
                 TextFormField(
                   controller: _desc,
                   maxLines: 3,
                   maxLength: 300,
                   decoration: const InputDecoration(
                     labelText: 'Description (optional)',
-                    hintText: 'Size, catch time, cleaning, delivery…',
+                    hintText: 'Size, catch time, cleaning…',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -430,6 +398,145 @@ class _CreateListingViewState extends State<CreateListingView> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Who the listing is posted as: the approved shop's details (not editable here).
+  Widget _shopInfo(MarketShop shop) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: context.accentColor.withValues(alpha: 0.15),
+            child: Icon(Icons.storefront, color: context.accentColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Listing as ${shop.name}',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: context.textColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const VerifiedShopIcon(),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${shop.area}, ${shop.city} · ${shop.phone}${shop.whatsapp ? ' · WhatsApp' : ''}',
+                  style: TextStyle(fontSize: 12, color: context.mutedText),
+                ),
+                Text(
+                  'Buyers contact your shop with these details.',
+                  style: TextStyle(fontSize: 11, color: context.mutedText),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shown instead of the form until the user's shop is approved.
+  Widget _gate() {
+    if (_gateError != null) {
+      return Center(
+        child: MarketEmpty(
+          icon: Icons.cloud_off,
+          title: 'Could not check your shop',
+          body: _gateError!,
+          action: OutlinedButton(
+            onPressed: _checkShop,
+            child: const Text('Try again'),
+          ),
+        ),
+      );
+    }
+    final mine = _mine;
+    if (mine == null) return const Center(child: CircularProgressIndicator());
+
+    final shop = mine.shop;
+    Future<void> openApply() async {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ShopApplyView(existing: shop)),
+      );
+      _checkShop();
+    }
+
+    final (
+      IconData icon,
+      String title,
+      String body,
+      Widget? action,
+    ) = switch (shop?.status) {
+      null => (
+        Icons.add_business,
+        'Open a shop to start selling',
+        'On Fish Fresh only approved fish shops can list fish. Apply with your shop details '
+            'and CNIC. Once an admin approves your shop, you can post fish right away.',
+        FilledButton.icon(
+          onPressed: openApply,
+          icon: const Icon(Icons.storefront),
+          label: const Text('Open a shop'),
+        ),
+      ),
+      'pending' => (
+        Icons.hourglass_top,
+        '${shop!.name} is waiting for approval',
+        'An admin is reviewing your shop. You can post fish as soon as it is approved.',
+        OutlinedButton.icon(
+          onPressed: _checkShop,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Check again'),
+        ),
+      ),
+      'rejected' => (
+        Icons.cancel_outlined,
+        'Your shop was not approved',
+        shop!.rejectReason.isEmpty
+            ? 'Update your shop details and apply again.'
+            : 'Reason: ${shop.rejectReason}\nUpdate your details and apply again.',
+        FilledButton(onPressed: openApply, child: const Text('Apply again')),
+      ),
+      _ => (
+        Icons.pause_circle_outline,
+        '${shop!.name} is suspended',
+        shop.rejectReason.isEmpty
+            ? 'Your shop cannot list fish right now. Please contact Fish Fresh support.'
+            : 'Reason: ${shop.rejectReason}',
+        null,
+      ),
+    };
+    return Center(
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: MarketEmpty(
+            icon: icon,
+            title: title,
+            body: body,
+            action: action,
+          ),
+        ),
+      ),
     );
   }
 }

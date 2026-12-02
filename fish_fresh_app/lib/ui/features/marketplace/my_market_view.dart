@@ -78,7 +78,8 @@ class _MyMarketViewState extends State<MyMarketView> {
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),
-      floatingActionButton: d == null
+      // Only an approved shop can post listings.
+      floatingActionButton: d == null || !d.canList
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _push(const CreateListingView()),
@@ -108,59 +109,61 @@ class _MyMarketViewState extends State<MyMarketView> {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
                     children: [
                       _shopCard(d.shop),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Text(
-                            'My listings',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: context.headingColor,
+                      if (d.canList || d.listings.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Text(
+                              'My listings',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: context.headingColor,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '${d.limits.active} of ${d.limits.maxActive} active',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: context.mutedText,
+                            const Spacer(),
+                            Text(
+                              '${d.limits.active} of ${d.limits.maxActive} active',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: context.mutedText,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        d.limits.premium
-                            ? 'Premium: your listings are Featured and stay up ${d.limits.listingDays} days.'
-                            : 'Listings stay up ${d.limits.listingDays} days. Premium sellers get Featured placement, '
-                                  '20 listings and 7 days.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.mutedText,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (d.listings.isEmpty)
-                        MarketEmpty(
-                          icon: Icons.sell_outlined,
-                          title: 'Nothing listed yet',
-                          body:
-                              'Post your first fish: it takes a minute, and our AI can verify it is fresh.',
-                          action: FilledButton.icon(
-                            onPressed: () => _push(const CreateListingView()),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Sell fish'),
+                        const SizedBox(height: 4),
+                        Text(
+                          d.limits.premium
+                              ? 'Premium: your listings are Featured and stay up ${d.limits.listingDays} days.'
+                              : 'Listings stay up ${d.limits.listingDays} days. Premium sellers get Featured placement, '
+                                    '20 listings and 7 days.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.mutedText,
                           ),
-                        )
-                      else
-                        for (final l in d.listings)
-                          ListingCard(
-                            listing: l,
-                            onTap: () =>
-                                _push(ListingDetailView(listingId: l.id)),
-                            trailing: _actions(l),
-                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (d.listings.isEmpty && d.canList)
+                          MarketEmpty(
+                            icon: Icons.sell_outlined,
+                            title: 'Nothing listed yet',
+                            body:
+                                'Post your first fish: it takes a minute, and our AI can verify it is fresh.',
+                            action: FilledButton.icon(
+                              onPressed: () => _push(const CreateListingView()),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Sell fish'),
+                            ),
+                          )
+                        else
+                          for (final l in d.listings)
+                            ListingCard(
+                              listing: l,
+                              onTap: () =>
+                                  _push(ListingDetailView(listingId: l.id)),
+                              trailing: _actions(l),
+                            ),
+                      ],
                     ],
                   ),
                 ),
@@ -246,7 +249,7 @@ class _MyMarketViewState extends State<MyMarketView> {
         color = context.accentColor;
         title = 'Open your own shop';
         body =
-            'Anyone can sell single listings. A shop gets its own page, an "Approved shop" badge, '
+            'Only approved shops can sell fish on Fish Fresh. Your shop gets its own page, an "Approved shop" badge, '
             'and a pin on the Heatmap. An admin reviews each shop before it goes live.';
         action = FilledButton.icon(
           onPressed: () => _push(const ShopApplyView()),
@@ -260,7 +263,7 @@ class _MyMarketViewState extends State<MyMarketView> {
             : AppTheme.warningOrange;
         title = '${s!.name}: waiting for approval';
         body =
-            'An admin will review your shop soon. You can keep selling single listings meanwhile.';
+            'An admin will review your shop soon. You can start listing fish as soon as it is approved.';
         action = OutlinedButton(
           onPressed: () => _push(ShopApplyView(existing: s)),
           child: const Text('Edit application'),
