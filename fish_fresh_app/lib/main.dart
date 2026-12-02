@@ -62,7 +62,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _screens),
+      body: FadeIndexedStack(index: _currentIndex, children: _screens),
       floatingActionButton: Container(
         width: 56,
         height: 56,
