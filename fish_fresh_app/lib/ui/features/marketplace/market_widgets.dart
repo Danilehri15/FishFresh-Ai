@@ -364,7 +364,7 @@ class FeaturedRibbon extends StatelessWidget {
           Icon(Icons.star, size: 11, color: Colors.white),
           SizedBox(width: 2),
           Text(
-            'Featured',
+            'Top',
             style: TextStyle(
               fontSize: 10,
               color: Colors.white,

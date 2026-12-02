@@ -123,7 +123,9 @@ class _MyMarketViewState extends State<MyMarketView> {
                             ),
                             const Spacer(),
                             Text(
-                              '${d.limits.active} of ${d.limits.maxActive} active',
+                              d.limits.unlimited
+                                  ? '${d.limits.active} active · unlimited'
+                                  : '${d.limits.active} of ${d.limits.maxActive} active',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: context.mutedText,
@@ -134,9 +136,10 @@ class _MyMarketViewState extends State<MyMarketView> {
                         const SizedBox(height: 4),
                         Text(
                           d.limits.premium
-                              ? 'Premium: your listings are Featured and stay up ${d.limits.listingDays} days.'
-                              : 'Listings stay up ${d.limits.listingDays} days. Premium sellers get Featured placement, '
-                                    '20 listings and 7 days.',
+                              ? 'Premium: unlimited listings, live ${d.limits.listingDays} days. '
+                                    'Top listings: ${d.limits.top} of ${d.limits.maxTop} used.'
+                              : 'Free: 3 active listings, live ${d.limits.listingDays} days. Premium shops get '
+                                    'unlimited listings, 7 days and 2 Top listings.',
                           style: TextStyle(
                             fontSize: 12,
                             color: context.mutedText,
@@ -209,6 +212,26 @@ class _MyMarketViewState extends State<MyMarketView> {
             label: Text(
               l.aiCheck == null ? 'Verify with AI' : 'Re-check with AI',
             ),
+          ),
+        if (l.status == 'active' && _data!.limits.premium)
+          TextButton.icon(
+            style: small,
+            onPressed: !l.featured && !_data!.limits.canAddTop
+                ? () => ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'You can have 2 Top listings. Remove Top from one first.',
+                      ),
+                    ),
+                  )
+                : () =>
+                      _run(l.id, () => _api.setTop(l.id, _userId, !l.featured)),
+            icon: Icon(
+              l.featured ? Icons.star : Icons.star_border,
+              size: 16,
+              color: goldColor,
+            ),
+            label: Text(l.featured ? 'Remove Top' : 'Make Top'),
           ),
         if (l.status == 'active')
           TextButton(

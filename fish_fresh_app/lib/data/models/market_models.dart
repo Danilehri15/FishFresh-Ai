@@ -223,22 +223,31 @@ class MarketShop {
 
 class SellerLimits {
   final bool premium;
-  final int maxActive;
+  final int? maxActive; // null = unlimited (Premium)
   final int listingDays;
   final int active;
+  final int maxTop; // Top listings allowed (Premium: 2)
+  final int top; // Top listings in use
 
   SellerLimits({
     required this.premium,
     required this.maxActive,
     required this.listingDays,
     required this.active,
+    required this.maxTop,
+    required this.top,
   });
+
+  bool get unlimited => maxActive == null;
+  bool get canAddTop => premium && top < maxTop;
 
   factory SellerLimits.fromJson(Map<String, dynamic> j) => SellerLimits(
     premium: j['premium'] ?? false,
-    maxActive: _d(j['max_active']).round(),
+    maxActive: j['max_active'] == null ? null : _d(j['max_active']).round(),
     listingDays: _d(j['listing_days']).round(),
     active: _d(j['active']).round(),
+    maxTop: _d(j['max_top']).round(),
+    top: _d(j['top']).round(),
   );
 }
 

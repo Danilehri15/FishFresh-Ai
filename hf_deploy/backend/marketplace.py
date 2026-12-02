@@ -5,8 +5,10 @@ admin approves it, then the shop can post listings. Buyers contact sellers direc
 A listing photo can be sent to the AI ("Verify freshness with AI"), which stores
 the species, freshness and shelf-life result as a badge on the listing.
 
-Premium subscribers: featured listings (shown first), 20 active listings instead
-of 3, and listings stay up 7 days instead of 3.
+Free shops: up to 3 active listings, each live 3 days.
+Premium shops: unlimited listings, live 7 days, and they can mark up to 2 of
+them as Top listings (shown first with a Top badge). Top only counts while the
+owner is still Premium.
 
 Shop owners must upload their CNIC (front, then back). The images are stored
 AES-256-GCM encrypted in market_shop_cnic, never returned by public endpoints,
@@ -37,7 +39,7 @@ CITIES = ["Islamabad", "Rawalpindi", "Lahore", "Karachi"]
 CITY_PRICE_KEY = {"islamabad": "islamabad_market_pkr", "rawalpindi": "islamabad_market_pkr",
                   "lahore": "lahore_market_pkr", "karachi": "karachi_harbour_pkr"}
 FREE_ACTIVE_LISTINGS = 3
-PREMIUM_ACTIVE_LISTINGS = 20
+MAX_TOP_LISTINGS = 2  # premium shops only
 FREE_LISTING_DAYS = 3
 PREMIUM_LISTING_DAYS = 7
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
@@ -167,6 +169,11 @@ class UserOnlyRequest(BaseModel):
     user_id: str
 
 
+class TopRequest(BaseModel):
+    user_id: str
+    top: bool
+
+
 class AiCheckRequest(BaseModel):
     user_id: str = ""  # optional: buyers may check without logging in
 
@@ -221,14 +228,38 @@ class MarketplaceService:
         return bool(info and info["plan"] == "PREMIUM")
 
     def limits(self, user_id: str) -> Dict[str, Any]:
+        """max_active is None for premium (unlimited)."""
         premium = self.is_premium(user_id)
+        live = {"owner_id": user_id, "status": "active", "expires_at": {"$gt": _now()}}
         return {
             "premium": premium,
-            "max_active": PREMIUM_ACTIVE_LISTINGS if premium else FREE_ACTIVE_LISTINGS,
+            "max_active": None if premium else FREE_ACTIVE_LISTINGS,
             "listing_days": PREMIUM_LISTING_DAYS if premium else FREE_LISTING_DAYS,
-            "active": self.db.market_listings.count_documents(
-                {"owner_id": user_id, "status": "active", "expires_at": {"$gt": _now()}}),
+            "active": self.db.market_listings.count_documents(live),
+            "max_top": MAX_TOP_LISTINGS if premium else 0,
+            "top": self.db.market_listings.count_documents({**live, "featured": True}) if premium else 0,
         }
+
+    def check_can_add(self, lim: Dict[str, Any]):
+        if lim["max_active"] is not None and lim["active"] >= lim["max_active"]:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Free shops can have {lim['max_active']} active listings. Mark one as sold or "
+                       f"upgrade to Premium for unlimited listings.")
+
+    def top_owners(self, docs) -> set:
+        """Owners whose Top flag still counts (Premium now). Starter shops keep theirs."""
+        owners = {d.get("owner_id") for d in docs if d.get("featured") and d.get("owner_id")}
+        return {o for o in owners if self.is_premium(o)}
+
+    def is_top(self, d: Dict[str, Any], premium_owners: Optional[set] = None) -> bool:
+        if not d.get("featured"):
+            return False
+        if d.get("is_demo"):
+            return True
+        if premium_owners is None:
+            premium_owners = self.top_owners([d])
+        return d.get("owner_id") in premium_owners
 
     def _active_filter(self) -> Dict[str, Any]:
         """Listings buyers can see: active, not expired, and from an approved shop
@@ -242,7 +273,8 @@ class MarketplaceService:
             raise HTTPException(status_code=403, detail=SHOP_REQUIRED_MSG)
         return shop
 
-    def listing_json(self, d: Dict[str, Any], viewer: Optional[str] = None) -> Dict[str, Any]:
+    def listing_json(self, d: Dict[str, Any], viewer: Optional[str] = None,
+                     premium_owners: Optional[set] = None) -> Dict[str, Any]:
         ai = d.get("ai_check")
         if ai:
             ai = {**ai, "checked_at": _iso(ai.get("checked_at"))}
@@ -265,7 +297,7 @@ class MarketplaceService:
             "seller_name": d.get("seller_name", ""),
             "shop_id": d.get("shop_id"),
             "shop_name": d.get("shop_name"),
-            "featured": bool(d.get("featured")),
+            "featured": self.is_top(d, premium_owners),
             "is_demo": bool(d.get("is_demo")),
             "status": status,
             "created_at": _iso(d.get("created_at")),
@@ -339,7 +371,8 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             "species": [{"id": k, "name": species_name(k)} for k in SPECIES_METADATA_MAP] +
                        [{"id": "other", "name": "Other fish"}],
             "free_active_listings": FREE_ACTIVE_LISTINGS,
-            "premium_active_listings": PREMIUM_ACTIVE_LISTINGS,
+            "premium_active_listings": None,  # unlimited
+            "premium_top_listings": MAX_TOP_LISTINGS,
             "free_listing_days": FREE_LISTING_DAYS,
             "premium_listing_days": PREMIUM_LISTING_DAYS,
         }
@@ -364,9 +397,10 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             docs.sort(key=lambda d: -d["price_per_kg"])
         elif sort == "freshest":
             docs.sort(key=lambda d: -((d.get("ai_check") or {}).get("fresh_score") or -1))
-        elif sort == "featured":  # Premium sellers first, newest first within each group
-            docs.sort(key=lambda d: not d.get("featured"))
-        items = [svc.listing_json(d, user_id) for d in docs]
+        premium_owners = svc.top_owners(docs)
+        if sort == "featured":  # Top listings first, newest first within each group
+            docs.sort(key=lambda d: not svc.is_top(d, premium_owners))
+        items = [svc.listing_json(d, user_id, premium_owners) for d in docs]
         return {"total": len(items), "listings": items}
 
     @router.get("/api/market/listings/{listing_id}")
@@ -413,7 +447,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
     async def create_listing(
         user_id: str = Form(...), species: str = Form(...), price_per_kg: float = Form(...),
         quantity_kg: float = Form(...), description: str = Form(""),
-        verify_with_ai: bool = Form(False), file: UploadFile = File(...),
+        verify_with_ai: bool = Form(False), top: bool = Form(False), file: UploadFile = File(...),
     ):
         # Only fish details come from the form; city, area, phone and WhatsApp
         # are the approved shop's own details.
@@ -426,10 +460,12 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
         if not 0.5 <= quantity_kg <= 2000:
             raise HTTPException(status_code=400, detail="Quantity must be between 0.5 and 2,000 kg.")
         lim = svc.limits(user_id)
-        if lim["active"] >= lim["max_active"]:
-            more = "" if lim["premium"] else " Upgrade to Premium for up to 20 active listings."
+        svc.check_can_add(lim)
+        if top and not lim["premium"]:
+            raise HTTPException(status_code=403, detail="Top listings are a Premium feature.")
+        if top and lim["top"] >= lim["max_top"]:
             raise HTTPException(status_code=403,
-                                detail=f"You already have {lim['active']} active listings (limit {lim['max_active']}).{more}")
+                                detail=f"You already have {lim['max_top']} Top listings. Remove one first.")
         raw = await file.read()
         if not raw or len(raw) > MAX_PHOTO_BYTES:
             raise HTTPException(status_code=400, detail="Please attach a photo smaller than 8 MB.")
@@ -453,7 +489,7 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             "phone": shop.get("phone", ""),
             "whatsapp": bool(shop.get("whatsapp")),
             "description": description.strip()[:300],
-            "featured": lim["premium"],
+            "featured": bool(top),
             "is_demo": False,
             "status": "active",
             "created_at": now,
@@ -504,12 +540,30 @@ def build_marketplace_router(cloud_db, ai_engine, require_admin):
             shop = svc.approved_shop(payload.user_id)
             update.update({"shop_id": shop["shop_id"], "shop_name": shop["name"], "seller_name": shop["name"]})
             lim = svc.limits(payload.user_id)
-            if lim["active"] >= lim["max_active"]:
-                raise HTTPException(status_code=403, detail=f"Active listing limit reached ({lim['max_active']}).")
+            svc.check_can_add(lim)
             update["expires_at"] = _now() + timedelta(days=lim["listing_days"])
-            update["featured"] = lim["premium"]
+            update["featured"] = False  # pick Top again if wanted
         cloud_db.db.market_listings.update_one({"listing_id": listing_id}, {"$set": update})
         return {"success": True, "status": payload.status}
+
+    @router.post("/api/market/listings/{listing_id}/top")
+    def set_top(listing_id: str, payload: TopRequest):
+        """Premium shops can mark up to MAX_TOP_LISTINGS active listings as Top."""
+        svc.require_user(payload.user_id)
+        d = cloud_db.db.market_listings.find_one({"listing_id": listing_id})
+        if not d or d.get("owner_id") != payload.user_id or d.get("status") == "removed":
+            raise HTTPException(status_code=404, detail="Listing not found.")
+        if payload.top:
+            lim = svc.limits(payload.user_id)
+            if not lim["premium"]:
+                raise HTTPException(status_code=403, detail="Top listings are a Premium feature.")
+            if d.get("status") != "active":
+                raise HTTPException(status_code=400, detail="Only an active listing can be a Top listing.")
+            if not d.get("featured") and lim["top"] >= lim["max_top"]:
+                raise HTTPException(status_code=403,
+                                    detail=f"You can have {lim['max_top']} Top listings. Remove one first.")
+        cloud_db.db.market_listings.update_one({"listing_id": listing_id}, {"$set": {"featured": payload.top}})
+        return svc.listing_json(cloud_db.db.market_listings.find_one({"listing_id": listing_id}), payload.user_id)
 
     @router.get("/api/market/my")
     def my_market(user_id: str):

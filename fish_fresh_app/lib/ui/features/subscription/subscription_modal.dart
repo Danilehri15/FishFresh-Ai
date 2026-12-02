@@ -61,6 +61,8 @@ class _SubscriptionModalState extends State<SubscriptionModal> {
           _FeatureBullet('Live Real-Time Market Price Alert Feeds'),
           _FeatureBullet('Export Quality Inspection Reports (PDF/CSV)'),
           _FeatureBullet('24/7 Unlimited AI Fishery Chatbot Access'),
+          _FeatureBullet('Fish shops: unlimited listings (free: 3), live 7 days'),
+          _FeatureBullet('Fish shops: 2 Top listings shown first in the market'),
 
           const SizedBox(height: 20),
 

@@ -120,6 +120,7 @@ class MarketplaceApiService {
     required double quantityKg,
     required String description,
     required bool verifyWithAi,
+    bool top = false,
     required Uint8List photo,
     required String filename,
   }) async {
@@ -132,6 +133,7 @@ class MarketplaceApiService {
             'quantity_kg': '$quantityKg',
             'description': description,
             'verify_with_ai': '$verifyWithAi',
+            'top': '$top',
           })
           ..files.add(
             http.MultipartFile.fromBytes('file', photo, filename: filename),
@@ -156,6 +158,18 @@ class MarketplaceApiService {
           'user_id': userId,
         }, seconds: 60),
       );
+
+  /// Premium shops: mark / unmark a listing as one of their 2 Top listings.
+  Future<MarketListing> setTop(
+    String listingId,
+    String userId,
+    bool top,
+  ) async => MarketListing.fromJson(
+    await _post('/api/market/listings/$listingId/top', {
+      'user_id': userId,
+      'top': top,
+    }),
+  );
 
   Future<void> setListingStatus(
     String listingId,

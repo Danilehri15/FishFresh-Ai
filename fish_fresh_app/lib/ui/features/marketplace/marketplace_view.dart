@@ -92,7 +92,7 @@ class _MarketplaceViewState extends State<MarketplaceView>
   String _sort = 'featured';
 
   static const _sorts = {
-    'featured': 'Featured first',
+    'featured': 'Top listings first',
     'freshest': 'Freshest (AI)',
     'price_low': 'Price: low to high',
     'price_high': 'Price: high to low',

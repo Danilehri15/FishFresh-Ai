@@ -32,6 +32,7 @@ class _CreateListingViewState extends State<CreateListingView> {
   String _filename = 'fish.jpg';
   String _species = 'rohu';
   bool _verifyWithAi = true;
+  bool _top = false; // Premium: one of the 2 Top listings
   bool _sending = false;
   String? _error;
 
@@ -107,6 +108,7 @@ class _CreateListingViewState extends State<CreateListingView> {
         quantityKg: double.parse(_qty.text.trim()),
         description: _desc.text.trim(),
         verifyWithAi: _verifyWithAi,
+        top: _top,
         photo: _photo!,
         filename: _filename,
       );
@@ -133,8 +135,10 @@ class _CreateListingViewState extends State<CreateListingView> {
 
   @override
   Widget build(BuildContext context) {
+    // The server's view of the plan (premium status can change after login).
     final premium =
-        context.watch<AppStateProvider>().subscription?.isPremium ?? false;
+        _mine?.limits.premium ??
+        (context.watch<AppStateProvider>().subscription?.isPremium ?? false);
     if (_mine == null || !_mine!.canList) {
       return Scaffold(
         appBar: AppBar(title: const Text('Sell Fish')),
@@ -180,6 +184,10 @@ class _CreateListingViewState extends State<CreateListingView> {
                 ),
                 const SizedBox(height: 16),
                 _aiSwitch(),
+                if (_mine!.limits.premium) ...[
+                  const SizedBox(height: 10),
+                  _topSwitch(_mine!.limits),
+                ],
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: _species,
@@ -377,11 +385,43 @@ class _CreateListingViewState extends State<CreateListingView> {
     );
   }
 
+  Widget _topSwitch(SellerLimits lim) {
+    final available = lim.canAddTop;
+    return Container(
+      decoration: BoxDecoration(
+        color: goldColor.withValues(alpha: context.isDark ? 0.18 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: goldColor.withValues(alpha: 0.5)),
+      ),
+      child: SwitchListTile(
+        value: _top && available,
+        onChanged: _sending || !available
+            ? null
+            : (v) => setState(() => _top = v),
+        secondary: const Icon(Icons.star, color: goldColor, size: 30),
+        title: Text(
+          'Make this a Top listing',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: context.textColor,
+          ),
+        ),
+        subtitle: Text(
+          available
+              ? 'Shown first in the market with a Top badge. ${lim.top} of ${lim.maxTop} used.'
+              : 'You are using both Top listings. Remove Top from one in My Shop & Listings first.',
+          style: TextStyle(fontSize: 12, color: context.mutedText),
+        ),
+      ),
+    );
+  }
+
   Widget _plan(bool premium) {
+    final lim = _mine?.limits;
     final text = premium
-        ? 'Premium seller: your listing is Featured at the top, stays up 7 days, and you can have 20 active listings.'
-        : 'Free: up to 3 active listings, each live for 3 days. Premium sellers are Featured at the top, '
-              'get 20 listings and 7 days.';
+        ? 'Premium: unlimited listings, each live 7 days, and up to 2 Top listings.'
+        : 'Free: ${lim == null ? '' : '${lim.active} of '}3 active listings, each live 3 days. '
+              'Premium shops get unlimited listings, 7 days, and 2 Top listings.';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
