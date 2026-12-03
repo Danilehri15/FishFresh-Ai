@@ -68,6 +68,21 @@ ico = os.path.join(app, "windows", "runner", "resources", "app_icon.ico")
 rounded.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 made.append(ico)
 
+# ---- loading screens: just the fish, trimmed to its edges ----
+fish = Image.open(os.path.join(B, "fish_only.png")).convert("RGBA")
+fish = fish.crop(fish.getbbox())
+
+
+def put_fish(width, path):
+    h = round(fish.height * width / fish.width)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fish.resize((width, h), Image.LANCZOS).save(path, optimize=True)
+    return path
+
+
+made.append(put_fish(360, os.path.join(web, "icons", "fish.png")))
+made.append(put_fish(480, os.path.join(res, "drawable-nodpi", "launch_fish.png")))
+
 # ---- in-app logo (Home app bar) ----
 made.append(put(rounded, 192, os.path.join(B, "app_logo.png")))
 

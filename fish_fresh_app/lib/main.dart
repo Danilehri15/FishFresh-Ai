@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'data/repositories/app_provider.dart';
@@ -12,7 +10,6 @@ import 'ui/features/heatmap/heatmap_view.dart';
 import 'ui/features/marketplace/marketplace_view.dart';
 import 'ui/features/chatbot/chatbot_view.dart';
 import 'ui/features/catalog/catalog_view.dart';
-import 'ui/features/splash/splash_view.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,55 +36,7 @@ class FishFreshApp extends StatelessWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: context.watch<ThemeController>().mode,
       themeAnimationDuration: const Duration(milliseconds: 400),
-      home: const SplashGate(),
-    );
-  }
-}
-
-/// Shows the jumping-fish splash for a moment, then fades into the app.
-/// The app's data starts loading behind the splash. Tap to skip.
-class SplashGate extends StatefulWidget {
-  const SplashGate({super.key});
-
-  @override
-  State<SplashGate> createState() => _SplashGateState();
-}
-
-class _SplashGateState extends State<SplashGate> {
-  bool _done = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    // Start restoring the session and loading data while the splash plays.
-    context.read<AppStateProvider>();
-    _timer = Timer(const Duration(milliseconds: 2600), _finish);
-  }
-
-  void _finish() {
-    _timer?.cancel();
-    if (mounted && !_done) setState(() => _done = true);
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 550),
-      switchInCurve: Curves.easeOut,
-      child: _done
-          ? const MainNavigationShell()
-          : GestureDetector(
-              key: const ValueKey('splash'),
-              onTap: _finish,
-              child: const SplashView(),
-            ),
+      home: const MainNavigationShell(),
     );
   }
 }

@@ -19,12 +19,16 @@ class LogoPainter extends CustomPainter {
   final bool background;
   final double corner;
   final bool backgroundOnly;
+  final bool check; // the green check mark
+  final bool shadow; // the soft shadow under the fish
 
   LogoPainter({
     required this.scale,
     this.background = true,
     this.corner = 0,
     this.backgroundOnly = false,
+    this.check = true,
+    this.shadow = true,
   });
 
   @override
@@ -88,8 +92,8 @@ class LogoPainter extends CustomPainter {
     final box = s * scale;
     canvas.translate((s - box) / 2, (s - box) / 2);
     canvas.scale(box);
-    paintFish3D(canvas);
-    paintCheck(canvas);
+    paintFish3D(canvas, shadow: shadow);
+    if (check) paintCheck(canvas);
     canvas.restore();
   }
 
@@ -147,6 +151,12 @@ void main() {
       tester,
       'adaptive_background',
       LogoPainter(scale: 0.62, backgroundOnly: true),
+    );
+    // just the fish (no circle, no check): loading screens
+    await save(
+      tester,
+      'fish_only',
+      LogoPainter(scale: 0.98, background: false, check: false, shadow: false),
     );
   });
 }

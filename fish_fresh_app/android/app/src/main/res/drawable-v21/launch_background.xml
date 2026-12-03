@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen: Fish Fresh gradient with the app icon in the middle. -->
+<!-- Launch screen: Fish Fresh gradient with the Fish Fresh fish in the middle. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -13,6 +13,6 @@
     <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/launch_fish" />
     </item>
 </layer-list>
