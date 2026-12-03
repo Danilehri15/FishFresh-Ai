@@ -30,7 +30,22 @@ class ApiService {
     }
   }
 
+  /// Uploads a photo for a scan. If the server cannot be reached (e.g. it is
+  /// restarting or waking up), waits a moment and tries once more.
   Future<ScanResponse> uploadAndPredict(
+    Uint8List imageBytes,
+    String filename, {
+    String userId = 'default_user',
+  }) async {
+    try {
+      return await _uploadAndPredictOnce(imageBytes, filename, userId: userId);
+    } on http.ClientException {
+      await Future<void>.delayed(const Duration(seconds: 4));
+      return _uploadAndPredictOnce(imageBytes, filename, userId: userId);
+    }
+  }
+
+  Future<ScanResponse> _uploadAndPredictOnce(
     Uint8List imageBytes,
     String filename, {
     String userId = 'default_user',

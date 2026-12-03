@@ -17,6 +17,7 @@ void showTopToast(
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  if (kind == ToastKind.error) message = friendlyError(message);
   _TopToastHost.current?.dismiss(immediately: true);
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -34,12 +35,32 @@ void showTopToast(
   overlay.insert(entry);
 }
 
-/// Error toast from an exception, without the "Exception: " prefix.
-void showErrorToast(BuildContext context, Object error) => showTopToast(
-  context,
-  '$error'.replaceAll('Exception: ', ''),
-  kind: ToastKind.error,
-);
+/// Error toast from an exception, in plain words.
+void showErrorToast(BuildContext context, Object error) =>
+    showTopToast(context, friendlyError(error), kind: ToastKind.error);
+
+/// Turns low-level network errors (e.g. "ClientException: Failed to fetch,
+/// uri=...") into a sentence people understand; other messages lose the
+/// "Exception: " prefix.
+String friendlyError(Object error) {
+  final raw = '$error';
+  final m = raw.toLowerCase();
+  if (m.contains('timeoutexception') || m.contains('timed out')) {
+    return 'The server is taking too long to answer. Please try again.';
+  }
+  if (m.contains('failed to fetch') ||
+      m.contains('clientexception') ||
+      m.contains('socketexception') ||
+      m.contains('xmlhttprequest') ||
+      m.contains('connection refused') ||
+      m.contains('connection closed') ||
+      m.contains('network is unreachable') ||
+      m.contains('failed host lookup')) {
+    return "Can't reach the server right now. It may be starting up. "
+        'Please try again in a few seconds.';
+  }
+  return raw.replaceAll('Exception: ', '').trim();
+}
 
 IconData _iconFor(ToastKind kind, String message) {
   final m = message.toLowerCase();
@@ -133,11 +154,18 @@ class _TopToastHost extends State<_TopToast>
 
   @override
   Widget build(BuildContext context) {
+    // Light mode: strong colours with white text. Dark mode: lighter colours
+    // with black text.
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = switch (widget.kind) {
-      ToastKind.error => const Color(0xFFF2294E),
-      ToastKind.success => const Color(0xFF16A34A),
-      ToastKind.info => const Color(0xFF1F2937),
+      ToastKind.error =>
+        dark ? const Color(0xFFFF6B85) : const Color(0xFFF2294E),
+      ToastKind.success =>
+        dark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
+      ToastKind.info =>
+        dark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
     };
+    final fg = dark ? Colors.black : Colors.white;
     final slide = Tween(begin: const Offset(0, -1.6), end: Offset.zero).animate(
       CurvedAnimation(
         parent: _c,
@@ -193,19 +221,15 @@ class _TopToastHost extends State<_TopToast>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             widget.leading ??
-                                Icon(
-                                  widget.icon,
-                                  color: Colors.white,
-                                  size: 22,
-                                ),
+                                Icon(widget.icon, color: fg, size: 22),
                             const SizedBox(width: 10),
                             Flexible(
                               child: Text(
                                 widget.message,
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: fg,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   height: 1.25,
