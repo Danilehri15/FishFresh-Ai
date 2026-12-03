@@ -5,6 +5,7 @@ import '../../../data/models/scan_result.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../core/theme.dart';
 import 'admin_widgets.dart';
+import '../../core/top_toast.dart';
 
 /// One user's profile, subscription, payments and full scan history,
 /// with admin actions (grant / extend / revoke Premium, block, delete).
@@ -54,12 +55,7 @@ class _AdminUserDetailViewState extends State<AdminUserDetailView> {
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? AppTheme.spoiledRed : null,
-      ),
-    );
+    showTopToast(context, msg, kind: error ? ToastKind.error : ToastKind.success);
   }
 
   Future<bool> _confirm(

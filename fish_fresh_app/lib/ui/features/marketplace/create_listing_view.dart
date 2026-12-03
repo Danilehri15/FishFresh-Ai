@@ -13,6 +13,7 @@ import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 import 'shop_apply_view.dart';
+import '../../core/top_toast.dart';
 
 class CreateListingView extends StatefulWidget {
   const CreateListingView({super.key});
@@ -85,9 +86,7 @@ class _CreateListingViewState extends State<CreateListingView> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not open photo: $e')));
+        showTopToast(context, 'Could not open photo: $e', kind: ToastKind.error);
       }
     }
   }

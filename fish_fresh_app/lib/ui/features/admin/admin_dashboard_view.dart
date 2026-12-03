@@ -10,6 +10,7 @@ import 'admin_login_view.dart';
 import 'admin_user_detail_view.dart';
 import 'admin_market_tab.dart';
 import 'admin_widgets.dart';
+import '../../core/top_toast.dart';
 
 enum _PlanFilter { all, premium, free, expiring, blocked }
 
@@ -80,7 +81,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     await GoogleAuthService.signOut();
     if (!mounted) return;
     if (message != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      showTopToast(context, message, kind: ToastKind.error);
     }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const AdminLoginView()),

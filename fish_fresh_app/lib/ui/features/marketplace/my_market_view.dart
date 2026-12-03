@@ -10,6 +10,7 @@ import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 import 'shop_apply_view.dart';
 import 'shop_view.dart';
+import '../../core/top_toast.dart';
 
 /// The signed-in user's seller area: shop status + their listings.
 class MyMarketView extends StatefulWidget {
@@ -54,9 +55,7 @@ class _MyMarketViewState extends State<MyMarketView> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        showErrorToast(context, e);
       }
     } finally {
       if (mounted) setState(() => _busyId = null);
@@ -217,12 +216,10 @@ class _MyMarketViewState extends State<MyMarketView> {
           TextButton.icon(
             style: small,
             onPressed: !l.featured && !_data!.limits.canAddTop
-                ? () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'You can have 2 Top listings. Remove Top from one first.',
-                      ),
-                    ),
+                ? () => showTopToast(
+                    context,
+                    'You can have 2 Top listings. Remove Top from one first.',
+                    icon: Icons.star_rounded,
                   )
                 : () =>
                       _run(l.id, () => _api.setTop(l.id, _userId, !l.featured)),

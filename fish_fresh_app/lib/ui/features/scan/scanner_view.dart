@@ -7,6 +7,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
 import 'fish_scan_overlay.dart';
 import 'result_view.dart';
+import '../../core/top_toast.dart';
 
 class ScannerView extends StatefulWidget {
   final int initialTab;
@@ -42,9 +43,7 @@ class _ScannerViewState extends State<ScannerView> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error selecting image: $e')),
-      );
+      showTopToast(context, 'Could not open the photo: $e', kind: ToastKind.error);
     }
   }
 
@@ -62,12 +61,7 @@ class _ScannerViewState extends State<ScannerView> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.spoiledRed,
-            content: Text(e.toString().replaceAll('Exception: ', '')),
-          ),
-        );
+        showErrorToast(context, e);
       }
     }
   }

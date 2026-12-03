@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../scan/result_view.dart';
 import 'market_widgets.dart';
 import 'shop_view.dart';
+import '../../core/top_toast.dart';
 
 class ListingDetailView extends StatefulWidget {
   final String listingId;
@@ -51,9 +52,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       showAiResultDialog(context, l.aiCheck);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        showErrorToast(context, e);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -71,14 +70,12 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       final photo = await photoFuture;
       if (saved) state.refreshData(); // show it in Home / Account history
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            saved
-                ? 'Saved to your scan history. The listing is not changed.'
-                : 'Log in to keep your checks in your scan history.',
-          ),
-        ),
+      showTopToast(
+        context,
+        saved
+            ? 'Saved to your scan history. The listing is not changed.'
+            : 'Log in to keep your checks in your scan history.',
+        kind: saved ? ToastKind.success : ToastKind.info,
       );
       await Navigator.push(
         context,
@@ -88,9 +85,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        showErrorToast(context, e);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -109,9 +104,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        showErrorToast(context, e);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

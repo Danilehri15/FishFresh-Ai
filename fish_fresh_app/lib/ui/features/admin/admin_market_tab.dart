@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../marketplace/listing_detail_view.dart';
 import '../marketplace/market_widgets.dart';
 import 'admin_widgets.dart';
+import '../../core/top_toast.dart';
 
 /// Admin "Market" tab: approve shops, moderate listings, manage starter shops.
 class AdminMarketTab extends StatefulWidget {
@@ -64,15 +65,11 @@ class _AdminMarketTabState extends State<AdminMarketTab>
       await action();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(done)));
+        showTopToast(context, done, kind: ToastKind.success);
       }
     } on AdminApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        showTopToast(context, e.message, kind: ToastKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = null);

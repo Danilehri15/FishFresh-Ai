@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../data/models/market_models.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/top_toast.dart';
 
 const Color goldColor = Color(0xFFB8860B);
 
@@ -134,9 +135,7 @@ Future<void> showNumberDialog(
             await Clipboard.setData(ClipboardData(text: phone));
             if (ctx.mounted) {
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text('Copied $phone')));
+              showTopToast(context, 'Copied $phone', kind: ToastKind.success, icon: Icons.copy_rounded);
             }
           },
           icon: const Icon(Icons.copy, size: 18),

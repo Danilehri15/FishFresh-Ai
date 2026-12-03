@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import '../../core/top_toast.dart';
 
 class SubscriptionModal extends StatefulWidget {
   const SubscriptionModal({super.key});
@@ -22,11 +23,11 @@ class _SubscriptionModalState extends State<SubscriptionModal> {
 
     if (mounted) {
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ok ? AppTheme.freshGreen : AppTheme.spoiledRed,
-          content: Text(ok ? 'Successfully upgraded to Premium Access via $_selectedPayment!' : 'Upgrade failed.'),
-        ),
+      showTopToast(
+        context,
+        ok ? 'You are now Premium! Paid with $_selectedPayment.' : 'Upgrade failed. Please try again.',
+        kind: ok ? ToastKind.success : ToastKind.error,
+        icon: ok ? Icons.workspace_premium_rounded : null,
       );
     }
   }

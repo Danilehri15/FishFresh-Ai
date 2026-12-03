@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../admin/admin_login_view.dart';
 import 'google_btn.dart';
 import 'google_logo.dart';
+import '../../core/top_toast.dart';
 
 class AccountView extends StatefulWidget {
   const AccountView({super.key});
@@ -44,9 +45,7 @@ class _AccountViewState extends State<AccountView> {
     setState(() => _isLoading = false);
 
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: AppTheme.spoiledRed),
-      );
+      showTopToast(context, error, kind: ToastKind.error);
     }
   }
 
@@ -119,27 +118,17 @@ class _AccountViewState extends State<AccountView> {
     if (error != null) {
       await GoogleAuthService.signOut();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: AppTheme.spoiledRed),
-      );
+      showTopToast(context, error, kind: ToastKind.error);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const GoogleLogo(size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Welcome ${account.displayName ?? account.email}!',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF1E8E3E),
-        behavior: SnackBarBehavior.floating,
+    showTopToast(
+      context,
+      'Welcome ${account.displayName ?? account.email}!',
+      kind: ToastKind.success,
+      leading: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+        child: const GoogleLogo(size: 16),
       ),
     );
   }
@@ -151,13 +140,7 @@ class _AccountViewState extends State<AccountView> {
     final msg = e is GoogleSignInException
         ? (e.description ?? e.code.name)
         : e.toString().replaceAll('Exception: ', '');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Google Sign-In failed: $msg'),
-        backgroundColor: AppTheme.spoiledRed,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showTopToast(context, 'Google Sign-In failed: $msg', kind: ToastKind.error);
   }
 
   @override

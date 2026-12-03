@@ -12,6 +12,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
 import 'market_widgets.dart';
+import '../../core/top_toast.dart';
 
 const cityCenters = {
   'Islamabad': LatLng(33.6844, 73.0479),
@@ -74,8 +75,11 @@ class _ShopApplyViewState extends State<ShopApplyView> {
       _map.move(p, 16);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e Tap the map to place your shop instead.')),
+        showTopToast(
+          context,
+          '$e Tap the map to place your shop instead.',
+          kind: ToastKind.error,
+          icon: Icons.location_off_rounded,
         );
       }
     }
@@ -124,9 +128,7 @@ class _ShopApplyViewState extends State<ShopApplyView> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not open photo: $e')));
+        showTopToast(context, 'Could not open photo: $e', kind: ToastKind.error);
       }
     }
   }
