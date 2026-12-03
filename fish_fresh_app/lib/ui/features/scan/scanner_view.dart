@@ -7,6 +7,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
 import 'fish_scan_overlay.dart';
 import 'result_view.dart';
+import '../../core/crop_photo_view.dart';
 import '../../core/top_toast.dart';
 
 class ScannerView extends StatefulWidget {
@@ -20,6 +21,7 @@ class ScannerView extends StatefulWidget {
 class _ScannerViewState extends State<ScannerView> {
   final ImagePicker _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
+  Uint8List? _originalBytes; // before cropping, so the user can crop again
   String _selectedFileName = '';
   static const String _guide =
       'Place the whole raw fish in the photo: clear, close-up, in good light, '
@@ -36,8 +38,11 @@ class _ScannerViewState extends State<ScannerView> {
       if (file != null) {
         final bytes = await file.readAsBytes();
         if (!mounted) return;
+        final cropped = await cropPhoto(context, bytes, title: 'Crop fish photo');
+        if (cropped == null || !mounted) return; // closed the crop screen
         setState(() {
-          _selectedImageBytes = bytes;
+          _originalBytes = bytes;
+          _selectedImageBytes = cropped;
           _selectedFileName = file.name;
         });
       }
@@ -45,6 +50,13 @@ class _ScannerViewState extends State<ScannerView> {
       if (!mounted) return;
       showTopToast(context, 'Could not open the photo: $e', kind: ToastKind.error);
     }
+  }
+
+  Future<void> _recrop() async {
+    final original = _originalBytes;
+    if (original == null) return;
+    final cropped = await cropPhoto(context, original, title: 'Crop fish photo');
+    if (cropped != null && mounted) setState(() => _selectedImageBytes = cropped);
   }
 
   Future<void> _runScan() async {
@@ -137,16 +149,31 @@ class _ScannerViewState extends State<ScannerView> {
                           Image.memory(_selectedImageBytes!, fit: BoxFit.contain),
                           if (state.isScanning)
                             const FishScanOverlay()
-                          else
+                          else ...[
+                            Positioned(
+                              top: 8,
+                              left: 8,
+                              child: IconButton.filled(
+                                tooltip: 'Crop',
+                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                                icon: const Icon(Icons.crop_rounded, color: Colors.white, size: 18),
+                                onPressed: _recrop,
+                              ),
+                            ),
                             Positioned(
                               top: 8,
                               right: 8,
                               child: IconButton.filled(
+                                tooltip: 'Remove photo',
                                 style: IconButton.styleFrom(backgroundColor: Colors.black54),
                                 icon: const Icon(Icons.close, color: Colors.white, size: 18),
-                                onPressed: () => setState(() => _selectedImageBytes = null),
+                                onPressed: () => setState(() {
+                                  _selectedImageBytes = null;
+                                  _originalBytes = null;
+                                }),
                               ),
                             ),
+                          ],
                         ],
                       )
                     : Column(

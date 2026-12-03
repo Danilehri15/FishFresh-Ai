@@ -12,6 +12,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
 import 'market_widgets.dart';
+import '../../core/crop_photo_view.dart';
 import '../../core/top_toast.dart';
 
 const cityCenters = {
@@ -117,8 +118,15 @@ class _ShopApplyViewState extends State<ShopApplyView> {
         imageQuality: 90,
       );
       if (f == null) return;
-      final bytes = await f.readAsBytes();
+      final raw = await f.readAsBytes();
       if (!mounted) return;
+      final bytes = await cropPhoto(
+        context,
+        raw,
+        title: front ? 'Crop CNIC: front' : 'Crop CNIC: back',
+        shapes: CropShape.cnic,
+      );
+      if (bytes == null || !mounted) return; // closed the crop screen
       setState(() {
         if (front) {
           _cnicFront = bytes;

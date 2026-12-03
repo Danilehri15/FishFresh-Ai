@@ -13,6 +13,7 @@ import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 import 'shop_apply_view.dart';
+import '../../core/crop_photo_view.dart';
 import '../../core/top_toast.dart';
 
 class CreateListingView extends StatefulWidget {
@@ -30,6 +31,7 @@ class _CreateListingViewState extends State<CreateListingView> {
   final _picker = ImagePicker();
 
   Uint8List? _photo;
+  Uint8List? _original; // before cropping, so the seller can crop again
   String _filename = 'fish.jpg';
   String _species = 'rohu';
   bool _verifyWithAi = true;
@@ -78,17 +80,26 @@ class _CreateListingViewState extends State<CreateListingView> {
       );
       if (f == null) return;
       final bytes = await f.readAsBytes();
-      if (mounted) {
-        setState(() {
-          _photo = bytes;
-          _filename = f.name;
-        });
-      }
+      if (!mounted) return;
+      final cropped = await cropPhoto(context, bytes, title: 'Crop fish photo');
+      if (cropped == null || !mounted) return; // closed the crop screen
+      setState(() {
+        _original = bytes;
+        _photo = cropped;
+        _filename = f.name;
+      });
     } catch (e) {
       if (mounted) {
         showTopToast(context, 'Could not open photo: $e', kind: ToastKind.error);
       }
     }
+  }
+
+  Future<void> _recrop() async {
+    final original = _original;
+    if (original == null) return;
+    final cropped = await cropPhoto(context, original, title: 'Crop fish photo');
+    if (cropped != null && mounted) setState(() => _photo = cropped);
   }
 
   Future<void> _submit() async {
@@ -343,6 +354,17 @@ class _CreateListingViewState extends State<CreateListingView> {
                   ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
                   Image.memory(_photo!, fit: BoxFit.contain),
                   if (_sending && _verifyWithAi) const FishScanOverlay(),
+                  if (!_sending)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: IconButton.filled(
+                        tooltip: 'Crop',
+                        style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                        icon: const Icon(Icons.crop_rounded, color: Colors.white, size: 18),
+                        onPressed: _recrop,
+                      ),
+                    ),
                 ],
               ),
       ),
