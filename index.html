@@ -45,19 +45,46 @@
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
       transition: opacity .45s ease; }
     #ff-loader .ff-fish { display: flex; flex-direction: column; align-items: center; }
-    #ff-loader img { width: 180px; height: auto; animation: ff-float 1.6s ease-in-out infinite; }
+    /* the fish is 4 stacked layers so the tail, eye and mouth can move on their own */
+    #ff-loader .ff-swim { position: relative; width: 140px; animation: ff-float 1.6s ease-in-out infinite; }
+    #ff-loader .ff-swim img { display: block; width: 100%; height: auto; }
+    #ff-loader .ff-swim .ff-part { position: absolute; left: 0; top: 0; }
+    #ff-loader .ff-tail { transform-origin: 29.3% 52.8%; animation: ff-tail .7s ease-in-out infinite; }
+    #ff-loader .ff-eye { transform-origin: 82.5% 43.6%; animation: ff-eye 3.2s ease-in-out infinite; }
+    #ff-loader .ff-mouth { transform-origin: 94.2% 59.2%; animation: ff-mouth 1.3s ease-in-out infinite; }
     /* soft shadow on the ground: smaller and lighter while the fish is up */
-    #ff-loader .ff-shadow { width: 130px; height: 16px; margin-top: 6px; border-radius: 50%;
+    #ff-loader .ff-shadow { width: 100px; height: 13px; margin-top: 6px; border-radius: 50%;
       background: radial-gradient(ellipse at center, rgba(27,31,94,.45) 0%, rgba(27,31,94,0) 70%);
       animation: ff-shadow 1.6s ease-in-out infinite; }
     #ff-loader h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .5px; }
     #ff-loader p { margin: 0; opacity: .85; font-size: 15px; }
     @keyframes ff-float { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-16px) rotate(4deg); } }
     @keyframes ff-shadow { 0%,100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(.75); opacity: .55; } }
-    @media (prefers-reduced-motion: reduce) { #ff-loader img, #ff-loader .ff-shadow { animation: none; } }
+    /* tail swishes from side to side */
+    @keyframes ff-tail { 0%,100% { transform: rotate(-13deg) scaleX(.92); } 50% { transform: rotate(13deg) scaleX(1); } }
+    /* eye glances a little and blinks */
+    @keyframes ff-eye {
+      0%, 100% { transform: translate(0, 0) scaleY(1); }
+      30% { transform: translate(1.5px, -.5px) scaleY(1); }
+      60% { transform: translate(-1px, .5px) scaleY(1); }
+      88% { transform: translate(0, 0) scaleY(1); }
+      92% { transform: translate(0, 0) scaleY(.1); }
+      96% { transform: translate(0, 0) scaleY(1); }
+    }
+    /* mouth opens and closes, like breathing */
+    @keyframes ff-mouth { 0%,100% { transform: scale(1); } 50% { transform: scale(1.6) rotate(-6deg); } }
+    @media (prefers-reduced-motion: reduce) { #ff-loader .ff-swim, #ff-loader .ff-swim img, #ff-loader .ff-shadow { animation: none; } }
   </style>
   <div id="ff-loader" role="status" aria-label="Fish Fresh is loading">
-    <div class="ff-fish"><img src="icons/fish.png" alt=""><div class="ff-shadow"></div></div>
+    <div class="ff-fish">
+      <div class="ff-swim">
+        <img class="ff-part ff-tail" src="icons/fish_tail.png" alt="">
+        <img src="icons/fish_body.png" alt="">
+        <img class="ff-part ff-mouth" src="icons/fish_mouth.png" alt="">
+        <img class="ff-part ff-eye" src="icons/fish_eye.png" alt="">
+      </div>
+      <div class="ff-shadow"></div>
+    </div>
     <h1>Fish Fresh</h1>
     <p>AI fish species &amp; freshness scanner</p>
   </div>
