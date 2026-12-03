@@ -22,10 +22,17 @@ class HomeView extends StatelessWidget {
         leading: const ThemeToggleButton(),
         title: Row(
           mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(Icons.waves, color: Colors.white, size: 20),
-            SizedBox(width: 8),
-            Text('FishFresh AI'),
+          children: [
+            // the app icon (round, 3D fish)
+            Image.asset(
+              'assets/branding/app_logo.png',
+              width: 34,
+              height: 34,
+              filterQuality: FilterQuality.medium,
+              semanticLabel: 'Fish Fresh logo',
+            ),
+            const SizedBox(width: 8),
+            const Text('FishFresh AI'),
           ],
         ),
         actions: [

@@ -68,4 +68,7 @@ ico = os.path.join(app, "windows", "runner", "resources", "app_icon.ico")
 rounded.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 made.append(ico)
 
+# ---- in-app logo (Home app bar) ----
+made.append(put(rounded, 192, os.path.join(B, "app_logo.png")))
+
 print(len(made), "icon files written")
