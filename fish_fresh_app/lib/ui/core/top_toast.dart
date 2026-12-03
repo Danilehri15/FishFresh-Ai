@@ -154,18 +154,13 @@ class _TopToastHost extends State<_TopToast>
 
   @override
   Widget build(BuildContext context) {
-    // Light mode: strong colours with white text. Dark mode: lighter colours
-    // with black text.
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Strong colours with white text, in light and dark mode.
     final bg = switch (widget.kind) {
-      ToastKind.error =>
-        dark ? const Color(0xFFFF6B85) : const Color(0xFFF2294E),
-      ToastKind.success =>
-        dark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
-      ToastKind.info =>
-        dark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
+      ToastKind.error => const Color(0xFFF2294E),
+      ToastKind.success => const Color(0xFF16A34A),
+      ToastKind.info => const Color(0xFF1F2937),
     };
-    final fg = dark ? Colors.black : Colors.white;
+    const fg = Colors.white;
     final slide = Tween(begin: const Offset(0, -1.6), end: Offset.zero).animate(
       CurvedAnimation(
         parent: _c,
