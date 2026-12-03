@@ -7,7 +7,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
 import 'fish_scan_overlay.dart';
 import 'result_view.dart';
-import '../../core/crop_photo_view.dart';
+import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
 class ScannerView extends StatefulWidget {
@@ -38,7 +38,7 @@ class _ScannerViewState extends State<ScannerView> {
       if (file != null) {
         final bytes = await file.readAsBytes();
         if (!mounted) return;
-        final cropped = await cropPhoto(context, bytes, title: 'Crop fish photo');
+        final cropped = await openCropper(context, bytes, title: 'Crop fish photo');
         if (cropped == null || !mounted) return; // closed the crop screen
         setState(() {
           _originalBytes = bytes;
@@ -55,7 +55,7 @@ class _ScannerViewState extends State<ScannerView> {
   Future<void> _recrop() async {
     final original = _originalBytes;
     if (original == null) return;
-    final cropped = await cropPhoto(context, original, title: 'Crop fish photo');
+    final cropped = await openCropper(context, original, title: 'Crop fish photo');
     if (cropped != null && mounted) setState(() => _selectedImageBytes = cropped);
   }
 

@@ -12,7 +12,7 @@ import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
 import 'market_widgets.dart';
-import '../../core/crop_photo_view.dart';
+import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
 const cityCenters = {
@@ -120,11 +120,11 @@ class _ShopApplyViewState extends State<ShopApplyView> {
       if (f == null) return;
       final raw = await f.readAsBytes();
       if (!mounted) return;
-      final bytes = await cropPhoto(
+      final bytes = await openCropper(
         context,
         raw,
         title: front ? 'Crop CNIC: front' : 'Crop CNIC: back',
-        shapes: CropShape.cnic,
+        idCard: true,
       );
       if (bytes == null || !mounted) return; // closed the crop screen
       setState(() {

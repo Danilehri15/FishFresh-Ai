@@ -13,7 +13,7 @@ import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 import 'shop_apply_view.dart';
-import '../../core/crop_photo_view.dart';
+import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
 class CreateListingView extends StatefulWidget {
@@ -81,7 +81,7 @@ class _CreateListingViewState extends State<CreateListingView> {
       if (f == null) return;
       final bytes = await f.readAsBytes();
       if (!mounted) return;
-      final cropped = await cropPhoto(context, bytes, title: 'Crop fish photo');
+      final cropped = await openCropper(context, bytes, title: 'Crop fish photo');
       if (cropped == null || !mounted) return; // closed the crop screen
       setState(() {
         _original = bytes;
@@ -98,7 +98,7 @@ class _CreateListingViewState extends State<CreateListingView> {
   Future<void> _recrop() async {
     final original = _original;
     if (original == null) return;
-    final cropped = await cropPhoto(context, original, title: 'Crop fish photo');
+    final cropped = await openCropper(context, original, title: 'Crop fish photo');
     if (cropped != null && mounted) setState(() => _photo = cropped);
   }
 
