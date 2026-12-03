@@ -158,5 +158,11 @@ void main() {
       'fish_only',
       LogoPainter(scale: 0.98, background: false, check: false, shadow: false),
     );
+    // the same fish with its soft ground shadow (Android launch screen)
+    await save(
+      tester,
+      'fish_only_shadow',
+      LogoPainter(scale: 0.98, background: false, check: false),
+    );
   });
 }

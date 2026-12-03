@@ -81,7 +81,11 @@ def put_fish(width, path):
 
 
 made.append(put_fish(360, os.path.join(web, "icons", "fish.png")))
-made.append(put_fish(480, os.path.join(res, "drawable-nodpi", "launch_fish.png")))
+fish_shadow = Image.open(os.path.join(B, "fish_only_shadow.png")).convert("RGBA")
+fish_shadow = fish_shadow.crop(fish_shadow.getbbox())
+fish_shadow.resize((480, round(fish_shadow.height * 480 / fish_shadow.width)), Image.LANCZOS).save(
+    os.path.join(res, "drawable-nodpi", "launch_fish.png"), optimize=True)
+made.append(os.path.join(res, "drawable-nodpi", "launch_fish.png"))
 
 # ---- in-app logo (Home app bar) ----
 made.append(put(rounded, 192, os.path.join(B, "app_logo.png")))
