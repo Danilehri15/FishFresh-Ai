@@ -215,6 +215,7 @@ class _AccountViewState extends State<AccountView> {
                     isLogin: _isLogin,
                     isLoading: _isLoading || !_googleReady,
                     onPressed: _onGoogleButtonPressed,
+                    dark: context.isDark,
                   ),
 
                   const SizedBox(height: 20),

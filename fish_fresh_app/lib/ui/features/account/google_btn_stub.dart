@@ -7,16 +7,21 @@ Widget buildGoogleButton({
   required bool isLogin,
   required bool isLoading,
   required VoidCallback onPressed,
+  bool dark = false,
 }) {
+  // Google's own light / dark button colours.
+  final bg = dark ? const Color(0xFF131314) : Colors.white;
+  final fg = dark ? const Color(0xFFE3E3E3) : const Color(0xFF3C4043);
+  final border = dark ? const Color(0xFF8E918F) : Colors.grey.shade300;
   return SizedBox(
     width: double.infinity,
     height: 52,
     child: OutlinedButton(
       onPressed: isLoading ? null : onPressed,
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF3C4043),
-        side: BorderSide(color: Colors.grey.shade300, width: 1.2),
+        backgroundColor: bg,
+        foregroundColor: fg,
+        side: BorderSide(color: border, width: 1.2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         elevation: 1,
       ),
@@ -39,10 +44,10 @@ Widget buildGoogleButton({
                     isLogin ? 'Continue with Google' : 'Sign up with Google',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF3C4043),
+                      color: fg,
                       letterSpacing: 0.2,
                     ),
                   ),

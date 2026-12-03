@@ -241,6 +241,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         isLogin: !_isSignUp,
                         isLoading: _loading,
                         onPressed: _onGooglePressed,
+                        dark: context.isDark,
                       ),
                     ),
                     const SizedBox(height: 8),
