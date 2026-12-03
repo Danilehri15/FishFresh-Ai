@@ -80,12 +80,28 @@ def put_fish(width, path):
     return path
 
 
-made.append(put_fish(360, os.path.join(web, "icons", "fish.png")))
 fish_shadow = Image.open(os.path.join(B, "fish_only_shadow.png")).convert("RGBA")
 fish_shadow = fish_shadow.crop(fish_shadow.getbbox())
 fish_shadow.resize((480, round(fish_shadow.height * 480 / fish_shadow.width)), Image.LANCZOS).save(
     os.path.join(res, "drawable-nodpi", "launch_fish.png"), optimize=True)
 made.append(os.path.join(res, "drawable-nodpi", "launch_fish.png"))
+
+# ---- loading-screen layers: same crop as the whole fish so they stack ----
+full_fish = Image.open(os.path.join(B, "fish_only.png")).convert("RGBA")
+box = full_fish.getbbox()
+LAYER_W = 280  # shown at 140 px (2x for sharp screens)
+for part in ("tail", "body", "eye", "mouth"):
+    layer = Image.open(os.path.join(B, f"layer_{part}.png")).convert("RGBA").crop(box)
+    h = round(layer.height * LAYER_W / layer.width)
+    out = os.path.join(web, "icons", f"fish_{part}.png")
+    layer.resize((LAYER_W, h), Image.LANCZOS).save(out, optimize=True)
+    made.append(out)
+# pivot points for the CSS animations, as % of the layer box
+side = 1024 * 0.98
+off = (1024 - side) / 2
+for name, (ux, uy) in {"tail joint": (0.33, 0.49), "eye": (0.785, 0.425), "mouth": (0.885, 0.535)}.items():
+    px, py = off + ux * side, off + uy * side
+    print(f"  {name}: {100 * (px - box[0]) / (box[2] - box[0]):.1f}% {100 * (py - box[1]) / (box[3] - box[1]):.1f}%")
 
 # ---- in-app logo (Home app bar) ----
 made.append(put(rounded, 192, os.path.join(B, "app_logo.png")))

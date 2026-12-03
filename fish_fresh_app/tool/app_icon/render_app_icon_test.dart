@@ -101,6 +101,37 @@ class LogoPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// One part of the fish (no background), placed exactly like
+/// LogoPainter(scale: 0.98), so the parts stack back into the whole fish.
+class FishLayerPainter extends CustomPainter {
+  final bool tail, body, mouth, eye;
+  FishLayerPainter({
+    this.tail = false,
+    this.body = false,
+    this.mouth = false,
+    this.eye = false,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final box = s * 0.98;
+    canvas.translate((s - box) / 2, (s - box) / 2);
+    canvas.scale(box);
+    paintFish3D(
+      canvas,
+      shadow: false,
+      tail: tail,
+      body: body,
+      mouth: mouth,
+      eye: eye,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 Future<void> save(
   WidgetTester tester,
   String name,
@@ -164,5 +195,10 @@ void main() {
       'fish_only_shadow',
       LogoPainter(scale: 0.98, background: false, check: false),
     );
+    // parts for the animated loading screen (tail wags, eye blinks, mouth moves)
+    await save(tester, 'layer_tail', FishLayerPainter(tail: true));
+    await save(tester, 'layer_body', FishLayerPainter(body: true));
+    await save(tester, 'layer_eye', FishLayerPainter(eye: true));
+    await save(tester, 'layer_mouth', FishLayerPainter(mouth: true));
   });
 }
