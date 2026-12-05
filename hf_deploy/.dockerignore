@@ -1,0 +1,4 @@
+# Training-format models are not needed by the server (it uses the .tflite files)
+models/*.keras
+__pycache__/
+*.pyc

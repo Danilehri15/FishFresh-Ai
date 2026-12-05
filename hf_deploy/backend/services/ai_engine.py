@@ -1,12 +1,22 @@
 import json
 import io
+import threading
 from pathlib import Path
-from typing import Dict, Any, Tuple, Optional
+from typing import Dict, Any, List, Tuple, Optional
 import numpy as np
 from PIL import Image
-import tensorflow as tf
 
 import os
+
+# The models run on LiteRT (TensorFlow Lite): ~10x less memory than full
+# TensorFlow, which matters on a 512 MB server. Local development may use
+# TensorFlow's built-in interpreter instead; the .tflite files are the same.
+try:
+    from ai_edge_litert.interpreter import Interpreter
+except ImportError:  # pragma: no cover - local fallback
+    import tensorflow as _tf
+
+    Interpreter = _tf.lite.Interpreter
 
 # Below this top-1 confidence the fish is reported as "possibly not one of our
 # supported species" (the model can only choose among its 8 classes, so a fish
@@ -41,6 +51,32 @@ FISH_GATE_PATH_NAME = "fish_gate.json"
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
 DEFAULT_IMAGE_SIZE = (224, 224)
+
+# ImageNet class names for the non-fish filter's messages (index -> [id, name]).
+_IMAGENET = json.loads((MODELS_DIR / "imagenet_class_index.json").read_text(encoding="utf-8"))
+
+
+def decode_imagenet(probs: np.ndarray, top: int = 3) -> List[Tuple[str, str, float]]:
+    """Top ImageNet classes as (wnid, name, probability), like Keras' decode_predictions."""
+    idx = np.argsort(probs)[::-1][:top]
+    return [(_IMAGENET[str(int(i))][0], _IMAGENET[str(int(i))][1], float(probs[i])) for i in idx]
+
+
+class TFLiteModel:
+    """One .tflite model with a single 1x224x224x3 float input."""
+
+    def __init__(self, path: Path):
+        self.it = Interpreter(model_path=str(path))
+        inp = self.it.get_input_details()[0]
+        self.it.resize_tensor_input(inp["index"], [1, 224, 224, 3])
+        self.it.allocate_tensors()
+        self._in = inp["index"]
+        self._outs = [o["index"] for o in self.it.get_output_details()]
+
+    def __call__(self, batch: np.ndarray) -> List[np.ndarray]:
+        self.it.set_tensor(self._in, batch.astype(np.float32))
+        self.it.invoke()
+        return [self.it.get_tensor(i).copy() for i in self._outs]
 
 SPECIES_METADATA_MAP = {
     "rohu": {
@@ -111,39 +147,38 @@ SPECIES_METADATA_MAP = {
 
 class AIEngine:
     def __init__(self):
-        self.species_model = None
-        self.freshness_model = None
-        self.gatekeeper_model = None
-        self.gatekeeper_both = None
+        self.species_model: Optional[TFLiteModel] = None
+        self.freshness_model: Optional[TFLiteModel] = None
+        self.gatekeeper_model: Optional[TFLiteModel] = None  # MobileNetV3Large (ImageNet)
         self.fish_gate_w = None
         self.fish_gate_b = 0.0
         self.fish_gate_threshold = 0.5
         self.species_labels = []
         self.freshness_labels = []
+        # LiteRT interpreters are not thread-safe: one scan at a time.
+        self._lock = threading.Lock()
         self._load_models()
 
     def _load_models(self):
-        sp_path = MODELS_DIR / "species_detection.keras"
-        fr_path = MODELS_DIR / "freshness_detection.keras"
+        sp_path = MODELS_DIR / "species_detection.tflite"
+        fr_path = MODELS_DIR / "freshness_detection.tflite"
         sp_meta_path = MODELS_DIR / "species_detection_labels.json"
         fr_meta_path = MODELS_DIR / "freshness_detection_labels.json"
 
         if sp_path.exists() and sp_meta_path.exists():
-            self.species_model = tf.keras.models.load_model(sp_path)
+            self.species_model = TFLiteModel(sp_path)
             self.species_labels = json.loads(sp_meta_path.read_text(encoding="utf-8"))["labels"]
             print(f"[AI Engine] Loaded Species Model ({len(self.species_labels)} classes)")
 
         if fr_path.exists() and fr_meta_path.exists():
-            self.freshness_model = tf.keras.models.load_model(fr_path)
+            self.freshness_model = TFLiteModel(fr_path)
             self.freshness_labels = json.loads(fr_meta_path.read_text(encoding="utf-8"))["labels"]
-            print(f"[AI Engine] Loaded Freshness Model")
+            print("[AI Engine] Loaded Freshness Model")
 
         try:
-            self.gatekeeper_model = tf.keras.applications.MobileNetV3Large(weights="imagenet")
-            print("[AI Engine] Loaded General Vision Gatekeeper Model")
             # One pass gives both the 1280-d features and the ImageNet probabilities.
-            gm = self.gatekeeper_model
-            self.gatekeeper_both = tf.keras.Model(gm.input, [gm.get_layer("logits").input, gm.output])
+            self.gatekeeper_model = TFLiteModel(MODELS_DIR / "fish_gate_mobilenetv3.tflite")
+            print("[AI Engine] Loaded General Vision Gatekeeper Model")
             gate = json.loads((MODELS_DIR / FISH_GATE_PATH_NAME).read_text(encoding="utf-8"))
             self.fish_gate_w = np.asarray(gate["weights"], dtype=np.float32)
             self.fish_gate_b = float(gate["bias"])
@@ -152,20 +187,22 @@ class AIEngine:
         except Exception as e:
             print(f"[AI Engine] Notice on Gatekeeper: {e}")
 
-        # Warmup all models so first user scan is instantaneous (0.3s)
+        # Warm up so the first user scan is quick.
         try:
             dummy = np.zeros((1, 224, 224, 3), dtype=np.float32)
-            if self.species_model is not None:
-                self.species_model.predict(dummy, verbose=0)
-            if self.freshness_model is not None:
-                self.freshness_model.predict(dummy, verbose=0)
-            if self.gatekeeper_both is not None:
-                self.gatekeeper_both.predict(dummy, verbose=0)
-            elif self.gatekeeper_model is not None:
-                self.gatekeeper_model.predict(dummy, verbose=0)
+            for m in (self.species_model, self.freshness_model, self.gatekeeper_model):
+                if m is not None:
+                    m(dummy)
             print("[AI Engine] Models warmed up and ready for instant inference!")
         except Exception as e:
             print(f"[AI Engine] Notice on warmup: {e}")
+
+    def _gate_outputs(self, batch: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """(1280-d features, 1000 ImageNet probabilities) for one photo."""
+        outs = self.gatekeeper_model(batch)
+        feat = next(o for o in outs if o.size == 1280).reshape(-1)
+        probs = next(o for o in outs if o.size == 1000).reshape(-1)
+        return feat, probs
 
     def check_gatekeeper(self, batch_img: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:
         """Return (is_non_fish, detected_label, label_confidence_percent).
@@ -175,13 +212,12 @@ class AIEngine:
         if self.gatekeeper_model is None:
             return False, None, 0.0
         try:
-            arr = tf.keras.applications.mobilenet_v3.preprocess_input(batch_img.copy())
-            if self.fish_gate_w is not None and self.gatekeeper_both is not None:
-                feat, probs = self.gatekeeper_both.predict(arr, verbose=0)
-                return self.fish_gate_decision(feat[0].reshape(-1), probs[0])
+            # MobileNetV3 has its own input scaling built in: raw 0-255 pixels go in.
+            feat, probs = self._gate_outputs(batch_img)
+            if self.fish_gate_w is not None:
+                return self.fish_gate_decision(feat, probs)
             # Fallback (fish_gate.json missing): the older word-list rules.
-            preds = self.gatekeeper_model.predict(arr, verbose=0)
-            return self.gatekeeper_decision(preds[0], species_conf)
+            return self.gatekeeper_decision(probs, species_conf)
         except Exception as e:
             print(f"[Gatekeeper Error] {e}")
             return False, None, 0.0
@@ -195,13 +231,13 @@ class AIEngine:
         top1 = int(np.argmax(probs))
         if top1 in IMAGENET_FISH_CLASSES or self.fish_gate_score(features) >= self.fish_gate_threshold:
             return False, None, 0.0
-        _, name, conf = tf.keras.applications.mobilenet_v3.decode_predictions(probs[None], top=1)[0][0]
+        _, name, conf = decode_imagenet(probs, top=1)[0]
         return True, name.replace("_", " ").title(), round(float(conf) * 100, 1)
 
     @staticmethod
     def gatekeeper_decision(probs: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:
         """Decide fish / non-fish from ImageNet probabilities (1000) + species confidence."""
-        top3 = tf.keras.applications.mobilenet_v3.decode_predictions(probs[None], top=3)[0]
+        top3 = decode_imagenet(probs, top=3)
         top3_idx = [int(i) for i in np.argsort(probs)[::-1][:3]]
 
         # 1. ImageNet itself sees one of its fish categories -> fish.
@@ -300,6 +336,10 @@ class AIEngine:
         }
 
     def predict(self, image_bytes: bytes, filename: str = "upload.jpg") -> Dict[str, Any]:
+        with self._lock:
+            return self._predict(image_bytes, filename)
+
+    def _predict(self, image_bytes: bytes, filename: str) -> Dict[str, Any]:
         if self.species_model is None or self.freshness_model is None:
             raise RuntimeError("Models not loaded properly.")
 
@@ -308,7 +348,7 @@ class AIEngine:
             batch = np.expand_dims(np.array(rgb, dtype=np.float32), axis=0)
 
         # 1. Species Inference (first: its confidence helps the gatekeeper decide)
-        species_preds = self.species_model.predict(batch, verbose=0)[0]
+        species_preds = self.species_model(batch)[0][0]
         top_idx = int(np.argmax(species_preds))
         species_key = self.species_labels[top_idx]
         species_conf = float(species_preds[top_idx])
@@ -337,7 +377,7 @@ class AIEngine:
         ]
 
         # 3. Freshness Inference
-        freshness_raw = float(self.freshness_model.predict(batch, verbose=0)[0][0])
+        freshness_raw = float(self.freshness_model(batch)[0].reshape(-1)[0])
         spoiled_idx = self.freshness_labels.index("spoiled") if "spoiled" in self.freshness_labels else 1
         spoiled_prob = freshness_raw if spoiled_idx == 1 else (1.0 - freshness_raw)
         fresh_prob = 1.0 - spoiled_prob
