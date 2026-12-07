@@ -44,9 +44,15 @@ MAX_SPECIES_CONF_FOR_CATCHALL = 0.60
 # fish and 8,534 non-fish photos (COCO + Caltech-101). On 5,000 other non-fish
 # photos the old rules above let 21.3% through; this lets 1.6% through, while
 # accepting 98.8% of unseen photos of our fish (old rules: 91.8%).
-# A photo is a fish if the layer says so OR ImageNet's top-1 label is a fish
-# category (keeps more fish species we were never trained on, e.g. bass).
+# A photo is a fish if the layer says so, OR ImageNet's top-1 label is a fish
+# category (keeps more fish species we were never trained on, e.g. bass) AND
+# the layer gives it at least TOP1_FISH_MIN_SCORE. That second condition stops
+# human faces / selfies: ImageNet calls many face close-ups "tench" (its tench
+# photos are mostly anglers holding the fish). On 4,000 face photos (LFW) it
+# cut faces getting through from 1.1% to 0.3%, with no change on real fish
+# (iNaturalist 98.6%, market photos 98.7%, held-out training fish 98.8%).
 FISH_GATE_PATH_NAME = "fish_gate.json"
+TOP1_FISH_MIN_SCORE = 0.15
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
@@ -229,7 +235,8 @@ class AIEngine:
     def fish_gate_decision(self, features: np.ndarray, probs: np.ndarray) -> Tuple[bool, Optional[str], float]:
         """Return (is_non_fish, imagenet_label, label_confidence_percent)."""
         top1 = int(np.argmax(probs))
-        if top1 in IMAGENET_FISH_CLASSES or self.fish_gate_score(features) >= self.fish_gate_threshold:
+        score = self.fish_gate_score(features)
+        if score >= self.fish_gate_threshold or (top1 in IMAGENET_FISH_CLASSES and score >= TOP1_FISH_MIN_SCORE):
             return False, None, 0.0
         _, name, conf = decode_imagenet(probs, top=1)[0]
         return True, name.replace("_", " ").title(), round(float(conf) * 100, 1)
