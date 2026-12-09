@@ -1,20 +1,35 @@
-from datetime import datetime, timezone
-from typing import List, Dict, Any
+"""Fish market prices (PKR per kg).
 
+The base prices below were set for November-December 2026. Every month they are
+moved up or down with the official fish price index from the Pakistan Bureau of
+Statistics (see fish_price_index.py):
+    shop prices      x  (city fish index now / city fish index Nov 2026)
+    wholesale prices x  (wholesale fish index now / wholesale fish index Nov 2026)
+"""
+from typing import Any, Dict, List, Optional
+
+from backend.services.fish_price_index import BASE_INDEX, fish_index
+
+SHOP_SURVEY = "Shop prices, Dec 2026"
+ESTIMATE = "Estimate (no current Pakistani shop price found)"
+
+# Base prices (month of BASE_INDEX). "price_basis" says where each one comes from.
 MARKET_DATA = [
     {
         "species_id": "rohu",
         "display_name": "Rohu (Rahu)",
         "scientific_name": "Labeo rohita",
         "category": "Freshwater Major Carp",
-        "karachi_harbour_pkr": 680,
-        "lahore_market_pkr": 750,
-        "islamabad_market_pkr": 800,
-        "retail_avg_pkr": 740,
-        "wholesale_avg_pkr": 620,
-        "fair_price_min": 650,
-        "fair_price_max": 850,
-        "trend": "+2.5% (Stable)",
+        # FreshFish.pk 812, Green Valley 849, D Fresh 780-950, Wholesome Seafood 950,
+        # Zabiha Halal Lahore 970-980 (checked 10 Dec 2026)
+        "karachi_harbour_pkr": 800,
+        "lahore_market_pkr": 880,
+        "islamabad_market_pkr": 940,
+        "retail_avg_pkr": 870,
+        "wholesale_avg_pkr": 730,
+        "fair_price_min": 780,
+        "fair_price_max": 990,
+        "price_basis": SHOP_SURVEY,
         "supply_status": "High (Freshwater Harvest)"
     },
     {
@@ -29,7 +44,7 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 480,
         "fair_price_min": 500,
         "fair_price_max": 700,
-        "trend": "0.0% (Stable)",
+        "price_basis": ESTIMATE,
         "supply_status": "Abundant (Aquaculture)"
     },
     {
@@ -44,7 +59,7 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 440,
         "fair_price_min": 450,
         "fair_price_max": 650,
-        "trend": "-1.8% (Surplus)",
+        "price_basis": ESTIMATE,
         "supply_status": "High Supply"
     },
     {
@@ -59,7 +74,7 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 700,
         "fair_price_min": 750,
         "fair_price_max": 950,
-        "trend": "+3.2% (Moderate Demand)",
+        "price_basis": ESTIMATE,
         "supply_status": "Moderate"
     },
     {
@@ -67,14 +82,15 @@ MARKET_DATA = [
         "display_name": "Poplet (Silver Pomfret)",
         "scientific_name": "Pampus argenteus",
         "category": "Premium Coastal Marine",
-        "karachi_harbour_pkr": 1400,
-        "lahore_market_pkr": 1650,
-        "islamabad_market_pkr": 1800,
-        "retail_avg_pkr": 1620,
-        "wholesale_avg_pkr": 1350,
-        "fair_price_min": 1400,
-        "fair_price_max": 1900,
-        "trend": "+5.0% (High Export Demand)",
+        # FreshFish.pk "Safaid Paplet (White Pomfret)" Rs 1,773 (checked 10 Dec 2026)
+        "karachi_harbour_pkr": 1530,
+        "lahore_market_pkr": 1800,
+        "islamabad_market_pkr": 1970,
+        "retail_avg_pkr": 1770,
+        "wholesale_avg_pkr": 1470,
+        "fair_price_min": 1550,
+        "fair_price_max": 2050,
+        "price_basis": SHOP_SURVEY,
         "supply_status": "Limited Catch"
     },
     {
@@ -89,7 +105,7 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 2400,
         "fair_price_min": 2500,
         "fair_price_max": 3300,
-        "trend": "+1.1% (Import Rate Dependent)",
+        "price_basis": ESTIMATE,
         "supply_status": "Imported Cold-Chain"
     },
     {
@@ -104,7 +120,7 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 320,
         "fair_price_min": 350,
         "fair_price_max": 550,
-        "trend": "-3.0% (High Catch)",
+        "price_basis": ESTIMATE,
         "supply_status": "High Catch"
     },
     {
@@ -119,23 +135,92 @@ MARKET_DATA = [
         "wholesale_avg_pkr": 520,
         "fair_price_min": 550,
         "fair_price_max": 750,
-        "trend": "+0.5% (Stable)",
+        "price_basis": ESTIMATE,
         "supply_status": "Moderate"
     }
 ]
 
+PRICE_FIELDS = ["karachi_harbour_pkr", "lahore_market_pkr", "islamabad_market_pkr",
+                "retail_avg_pkr", "fair_price_min", "fair_price_max"]
+
+
+def _ratio(idx: Dict[str, Any], kind: str) -> float:
+    now = (idx.get(kind) or idx["urban"])["now"]
+    base = BASE_INDEX[kind]["now"] if kind in idx else BASE_INDEX["urban"]["now"]
+    return now / base
+
+
+def _round10(x: float) -> int:
+    return int(round(x / 10.0)) * 10
+
+
+def _trend(idx: Dict[str, Any]) -> str:
+    urban = idx["urban"]
+    tag = ("PBS " if idx.get("source") == "pbs" else "") + idx["month_label"][:3]
+    if not urban.get("prev"):
+        return tag
+    pct = (urban["now"] / urban["prev"] - 1) * 100
+    sign = "" if abs(pct) < 0.05 else ("+" if pct > 0 else "-")
+    return f"{sign}{abs(pct):.1f}% ({tag})"
+
+
+def price_note(idx: Optional[Dict[str, Any]] = None) -> str:
+    idx = idx or fish_index.latest()
+    how = "entered by admin" if idx.get("source") == "manual" else "Pakistan Bureau of Statistics"
+    return f"Updated monthly with the fish price index ({how}), {idx['month_label']}"
+
+
+def current_market_data() -> List[Dict[str, Any]]:
+    """Base prices moved by the newest PBS fish index."""
+    fish_index.maybe_refresh()
+    idx = fish_index.latest()
+    shop, wholesale = _ratio(idx, "urban"), _ratio(idx, "wpi")
+    trend, note = _trend(idx), price_note(idx)
+    out = []
+    for base in MARKET_DATA:
+        item = dict(base)
+        for f in PRICE_FIELDS:
+            item[f] = _round10(base[f] * shop)
+        item["wholesale_avg_pkr"] = _round10(base["wholesale_avg_pkr"] * wholesale)
+        item["trend"] = trend
+        item["price_note"] = note
+        out.append(item)
+    return out
+
+
+def current_retail_price(species_id: str) -> Optional[int]:
+    item = next((m for m in current_market_data() if m["species_id"] == species_id), None)
+    return item["retail_avg_pkr"] if item else None
+
+
 class MarketPriceService:
     def get_all_prices(self, city: str = "all") -> Dict[str, Any]:
+        data = current_market_data()
+        idx = fish_index.latest()
         return {
             "status": "SUCCESS",
-            "last_updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "last_updated": idx.get("saved_at") or idx["month_label"],
             "currency": "PKR / kg",
-            "market_sources": ["Karachi Fish Harbour (KFH)", "Lahore Wholesale Fish Market", "Islamabad G-9 Wholesale Terminal"],
-            "data": MARKET_DATA
+            "price_index": {
+                "month": idx["_id"],
+                "month_label": idx["month_label"],
+                "source": "Pakistan Bureau of Statistics, Monthly Review on Price Indices"
+                          if idx.get("source") == "pbs" else "Entered by admin",
+                "source_url": idx.get("source_url"),
+                "city_index": idx["urban"]["now"],
+                "wholesale_index": (idx.get("wpi") or {}).get("now"),
+                "base_month": BASE_INDEX["month_label"],
+            },
+            "market_sources": [
+                f"Fish price index: Pakistan Bureau of Statistics ({idx['month_label']})"
+                if idx.get("source") == "pbs" else f"Fish price index entered by admin ({idx['month_label']})",
+                "Base prices: Pakistani fish shops, Dec 2026 (rohu, pomfret); estimates for the rest",
+            ],
+            "data": data,
         }
 
     def evaluate_fair_price(self, species_id: str, asking_price_pkr: float, city: str = "lahore") -> Dict[str, Any]:
-        matched = next((item for item in MARKET_DATA if item["species_id"] == species_id), None)
+        matched = next((item for item in current_market_data() if item["species_id"] == species_id), None)
         if not matched:
             return {
                 "status": "UNKNOWN_SPECIES",
@@ -148,7 +233,7 @@ class MarketPriceService:
 
         if asking_price_pkr > fair_max * 1.15:
             verdict = "OVERPRICED"
-            advice = f"Warning: The vendor's asking rate (Rs. {asking_price_pkr}/kg) is significantly higher than standard daily market rate (Rs. {fair_min} - {fair_max}/kg). Bargain down towards Rs. {city_price}/kg."
+            advice = f"Warning: The vendor's asking rate (Rs. {asking_price_pkr}/kg) is significantly higher than the usual market rate (Rs. {fair_min} - {fair_max}/kg). Bargain down towards Rs. {city_price}/kg."
         elif asking_price_pkr < fair_min * 0.80:
             verdict = "SUSPICIOUSLY_LOW"
             advice = f"Caution: The asking rate (Rs. {asking_price_pkr}/kg) is far below normal market rate. Please inspect fish freshness, eyes, and gills carefully for spoilage."

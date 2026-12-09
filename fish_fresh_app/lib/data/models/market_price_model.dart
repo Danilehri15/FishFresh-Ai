@@ -13,6 +13,12 @@ class MarketPriceItem {
   final String trend;
   final String supplyStatus;
 
+  /// Where the base price comes from ("Pakistani fish shop prices, Dec 2026" or "Estimate ...").
+  final String priceBasis;
+
+  /// How the price is kept current (monthly PBS fish price index).
+  final String priceNote;
+
   MarketPriceItem({
     required this.speciesId,
     required this.displayName,
@@ -27,6 +33,8 @@ class MarketPriceItem {
     required this.fairMax,
     required this.trend,
     required this.supplyStatus,
+    this.priceBasis = '',
+    this.priceNote = '',
   });
 
   factory MarketPriceItem.fromJson(Map<String, dynamic> json) {
@@ -44,6 +52,8 @@ class MarketPriceItem {
       fairMax: json['fair_price_max'] ?? 0,
       trend: json['trend'] ?? '0.0%',
       supplyStatus: json['supply_status'] ?? 'Normal',
+      priceBasis: json['price_basis'] ?? '',
+      priceNote: json['price_note'] ?? '',
     );
   }
 }

@@ -132,3 +132,53 @@ class AdminUserDetail {
             AdminPayment.fromJson(Map<String, dynamic>.from(p))
         ];
 }
+
+/// Monthly fish price index (Pakistan Bureau of Statistics) used for market prices.
+class PriceIndexStatus {
+  final String month; // "2026-11"
+  final String monthLabel; // "Nov 2026"
+  final String source; // "pbs" | "manual"
+  final double cityIndex;
+  final double? wholesaleIndex;
+  final String? enteredBy;
+  final String baseMonth;
+  final String? lastCheckAt;
+  final bool? lastOk;
+  final String message;
+  final String? pdfUrl;
+  final bool checking;
+  final List<PriceIndexMonth> history;
+
+  PriceIndexStatus.fromJson(Map<String, dynamic> j)
+    : month = '${j['latest']?['month'] ?? ''}',
+      monthLabel = '${j['latest']?['month_label'] ?? ''}',
+      source = '${j['latest']?['source'] ?? ''}',
+      cityIndex = (j['latest']?['urban']?['now'] as num?)?.toDouble() ?? 0,
+      wholesaleIndex = (j['latest']?['wpi']?['now'] as num?)?.toDouble(),
+      enteredBy = j['latest']?['entered_by'] as String?,
+      baseMonth = '${j['base_month'] ?? ''}',
+      lastCheckAt = j['status']?['last_check_at'] as String?,
+      lastOk = j['status']?['last_ok'] as bool?,
+      message = '${j['status']?['message'] ?? ''}',
+      pdfUrl = j['status']?['pdf_url'] as String?,
+      checking = j['checking'] == true,
+      history = [
+        for (final h in (j['history'] as List? ?? []))
+          PriceIndexMonth.fromJson(Map<String, dynamic>.from(h)),
+      ];
+}
+
+class PriceIndexMonth {
+  final String month;
+  final String monthLabel;
+  final double cityIndex;
+  final double? wholesaleIndex;
+  final String source;
+
+  PriceIndexMonth.fromJson(Map<String, dynamic> j)
+    : month = '${j['month'] ?? ''}',
+      monthLabel = '${j['month_label'] ?? ''}',
+      cityIndex = (j['urban']?['now'] as num?)?.toDouble() ?? 0,
+      wholesaleIndex = (j['wpi']?['now'] as num?)?.toDouble(),
+      source = '${j['source'] ?? ''}';
+}

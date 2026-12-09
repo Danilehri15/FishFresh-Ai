@@ -8,13 +8,14 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import FastAPI, File, UploadFile, Query, HTTPException, Form
+from fastapi import FastAPI, File, UploadFile, Query, HTTPException, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
 
 from backend.services.ai_engine import AIEngine, SPECIES_METADATA_MAP
-from backend.services.market_price_service import MarketPriceService
+from backend.services.market_price_service import MarketPriceService, current_retail_price
+from backend.services.fish_price_index import fish_index
 from backend.services.chatbot_service import ChatbotService
 from backend.services.subscription_service import SubscriptionService
 from backend.services.storage_advisor import StorageAdvisor
@@ -43,6 +44,7 @@ chatbot_service = ChatbotService()
 subscription_service = SubscriptionService()
 market_rec_service = MarketRecommendationService()
 cloud_db = CloudDBService()
+fish_index.attach(cloud_db)  # monthly PBS fish price index, saved in MongoDB
 
 # Request Models
 
@@ -161,7 +163,8 @@ async def predict_fish_image(
             if not species.get("is_unknown_species"):
                 result["market_price_info"] = market_service.evaluate_fair_price(
                     species_id=species["predicted_species"],
-                    asking_price_pkr=species["typical_market_price_pkr"]
+                    asking_price_pkr=current_retail_price(species["predicted_species"])
+                    or species["typical_market_price_pkr"]
                 )
             cloud_db.save_scan_history(user_id, result)
 
@@ -385,6 +388,43 @@ from backend.marketplace import build_marketplace_router, seed_demo_if_empty  # 
 _, _require_admin = make_admin_guard(cloud_db)
 market_router, market_service_mp = build_marketplace_router(cloud_db, ai_engine, _require_admin)
 app.include_router(market_router)
+
+
+# ---------------- Market prices: PBS fish price index (admin) ----------------
+
+class PriceIndexManualRequest(BaseModel):
+    month: str                       # "2026-12"
+    city_index: float                # PBS CPI (Urban) "Fish"
+    wholesale_index: Optional[float] = None  # PBS WPI "Fish Live Fresh or Chilled"
+
+
+@app.get("/api/admin/prices/index")
+def admin_price_index(authorization: Optional[str] = Header(None)):
+    _require_admin(authorization)
+    return fish_index.status()
+
+
+@app.post("/api/admin/prices/index/refresh")
+def admin_price_index_refresh(authorization: Optional[str] = Header(None)):
+    _require_admin(authorization)
+    fish_index.refresh(force=True)
+    return fish_index.status()
+
+
+@app.post("/api/admin/prices/index/manual")
+def admin_price_index_manual(payload: PriceIndexManualRequest, authorization: Optional[str] = Header(None)):
+    email = _require_admin(authorization)
+    try:
+        fish_index.set_manual(payload.month.strip(), payload.city_index, payload.wholesale_index, email)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return fish_index.status()
+
+
+@app.on_event("startup")
+def check_fish_price_index():
+    # Look for a new PBS report in the background (at most once a day).
+    fish_index.maybe_refresh()
 
 
 @app.on_event("startup")

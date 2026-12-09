@@ -39,7 +39,7 @@ class _MarketViewState extends State<MarketView> {
             children: [
               Expanded(
                 child: Text(
-                  'Daily Market Rates',
+                  widget.embedded ? 'Market Rates (PKR / kg)' : 'Market Rates',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 17,
@@ -64,6 +64,25 @@ class _MarketViewState extends State<MarketView> {
               ),
             ],
           ),
+
+          if (items.isNotEmpty && items.first.priceNote.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline, size: 14, color: mutedColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${items.first.priceNote}. Prices are estimates; '
+                      'shops may charge more or less.',
+                      style: TextStyle(fontSize: 11, color: mutedColor),
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
           const SizedBox(height: 10),
 
@@ -129,6 +148,16 @@ class _MarketViewState extends State<MarketView> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                              if (item.priceBasis.isNotEmpty)
+                                Text(
+                                  item.priceBasis.startsWith('Estimate')
+                                      ? 'Base price: estimate'
+                                      : 'Base price: ${item.priceBasis[0].toLowerCase()}${item.priceBasis.substring(1)}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: mutedColor,
+                                  ),
+                                ),
                             ],
                           ),
                         ),

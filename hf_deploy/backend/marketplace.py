@@ -35,7 +35,7 @@ from pydantic import BaseModel
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from backend.services.ai_engine import SPECIES_METADATA_MAP
-from backend.services.market_price_service import MARKET_DATA, MarketPriceService
+from backend.services.market_price_service import MarketPriceService, current_market_data
 
 market_prices = MarketPriceService()
 
@@ -115,7 +115,7 @@ def species_name(key: str) -> str:
 
 def price_check(species: str, city: str, price: float) -> Optional[Dict[str, Any]]:
     """Compare an asking price with the live market data for that species and city."""
-    item = next((m for m in MARKET_DATA if m["species_id"] == species), None)
+    item = next((m for m in current_market_data() if m["species_id"] == species), None)
     if not item:
         return None
     lo, hi = item["fair_price_min"], item["fair_price_max"]

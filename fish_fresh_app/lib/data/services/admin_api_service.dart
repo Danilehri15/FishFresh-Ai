@@ -217,4 +217,26 @@ class AdminApiService {
   /// action: "reset" (re-create the Islamabad starter shops) or "remove".
   Future<void> demoData(String action) =>
       _post('/api/admin/market/demo?action=$action');
+
+  // ---------- market prices (PBS fish price index) ----------
+
+  Future<PriceIndexStatus> fetchPriceIndex() async =>
+      PriceIndexStatus.fromJson(await _get('/api/admin/prices/index'));
+
+  /// Ask the server to check the PBS website now.
+  Future<PriceIndexStatus> refreshPriceIndex() async =>
+      PriceIndexStatus.fromJson(await _post('/api/admin/prices/index/refresh'));
+
+  /// Type in the index for a month (month: "2026-12").
+  Future<PriceIndexStatus> setPriceIndex(
+    String month,
+    double cityIndex,
+    double? wholesaleIndex,
+  ) async => PriceIndexStatus.fromJson(
+    await _post('/api/admin/prices/index/manual', {
+      'month': month,
+      'city_index': cityIndex,
+      if (wholesaleIndex != null) 'wholesale_index': wholesaleIndex,
+    }),
+  );
 }

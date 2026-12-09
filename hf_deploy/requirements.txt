@@ -10,3 +10,4 @@ python-dotenv
 urllib3
 cryptography
 certifi
+pypdf==7.3.1

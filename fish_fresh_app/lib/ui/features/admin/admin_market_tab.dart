@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../data/models/admin_models.dart';
 import '../../../data/models/market_models.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../core/theme.dart';
@@ -25,6 +26,7 @@ class _AdminMarketTabState extends State<AdminMarketTab>
   MarketAdminStats? _stats;
   List<MarketShop> _shops = [];
   List<(MarketListing, String)> _listings = [];
+  PriceIndexStatus? _prices;
   String? _error;
   String? _busy;
   bool _showListings = false;
@@ -42,11 +44,19 @@ class _AdminMarketTabState extends State<AdminMarketTab>
     try {
       final (stats, shops) = await _api.fetchMarketShops();
       final listings = await _api.fetchMarketListings();
+      PriceIndexStatus? prices;
+      try {
+        prices = await _api.fetchPriceIndex();
+      } on AdminApiException catch (e) {
+        // An older server has no price index: just hide the card.
+        if (e.isAuthError) rethrow;
+      }
       if (!mounted) return;
       setState(() {
         _stats = stats;
         _shops = shops;
         _listings = listings;
+        _prices = prices;
         _error = null;
       });
     } on AdminApiException catch (e) {
@@ -236,6 +246,9 @@ class _AdminMarketTabState extends State<AdminMarketTab>
           if (_showListings)
             for (final (l, owner) in _listings) _listingTile(l, owner),
           const SizedBox(height: 18),
+          _title('Fish price index', Icons.query_stats),
+          _priceIndexCard(),
+          const SizedBox(height: 18),
           _title('Starter shops', Icons.storefront_outlined),
           Text(
             '11 starter shops in Islamabad with 23 listings, so the market looks alive. '
@@ -290,6 +303,258 @@ class _AdminMarketTabState extends State<AdminMarketTab>
           ),
           const SizedBox(height: 30),
         ],
+      ),
+    );
+  }
+
+  // ---------- fish price index (Pakistan Bureau of Statistics) ----------
+
+  static String _when(String? iso) {
+    final t = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+    if (t == null) return 'never';
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.day} ${m[t.month - 1]} ${t.year}, ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  Future<void> _checkPbs() async {
+    setState(() => _busy = 'prices');
+    try {
+      final st = await _api.refreshPriceIndex();
+      if (!mounted) return;
+      setState(() => _prices = st);
+      showTopToast(
+        context,
+        st.message,
+        kind: st.lastOk == false ? ToastKind.error : ToastKind.success,
+      );
+    } on AdminApiException catch (e) {
+      if (e.isAuthError) return widget.onAuthError();
+      if (mounted) showTopToast(context, e.message, kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _enterByHand() async {
+    final p = _prices;
+    var y = DateTime.now().year, mo = DateTime.now().month;
+    if (p != null && p.month.length == 7) {
+      y = int.parse(p.month.substring(0, 4));
+      mo = int.parse(p.month.substring(5)) + 1;
+      if (mo == 13) {
+        mo = 1;
+        y++;
+      }
+    }
+    final monthCtrl = TextEditingController(
+      text: '$y-${mo.toString().padLeft(2, '0')}',
+    );
+    final cityCtrl = TextEditingController();
+    final wholesaleCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enter fish index by hand'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Use this only if the automatic PBS check fails. Copy the numbers '
+                'from the PBS "Monthly Review on Price Indices": Annexure A, line '
+                '"Fish" (city), and Annexure C, line "Fish Live Fresh or Chilled" (wholesale).',
+                style: TextStyle(fontSize: 12, color: context.mutedText),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: monthCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Month (YYYY-MM)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: cityCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'City fish index (e.g. 223.90)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: wholesaleCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Wholesale fish index (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final city = double.tryParse(cityCtrl.text.trim());
+    final wholesaleText = wholesaleCtrl.text.trim();
+    final wholesale = wholesaleText.isEmpty
+        ? null
+        : double.tryParse(wholesaleText);
+    if (city == null || (wholesaleText.isNotEmpty && wholesale == null)) {
+      showTopToast(
+        context,
+        'Please enter the index as a number, e.g. 223.90.',
+        kind: ToastKind.error,
+      );
+      return;
+    }
+    setState(() => _busy = 'prices');
+    try {
+      final st = await _api.setPriceIndex(
+        monthCtrl.text.trim(),
+        city,
+        wholesale,
+      );
+      if (!mounted) return;
+      setState(() => _prices = st);
+      showTopToast(
+        context,
+        'Prices now use the ${st.monthLabel} index',
+        kind: ToastKind.success,
+      );
+    } on AdminApiException catch (e) {
+      if (e.isAuthError) return widget.onAuthError();
+      if (mounted) showTopToast(context, e.message, kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Widget _priceIndexCard() {
+    final p = _prices;
+    if (p == null) {
+      return Text(
+        'Not available on this server yet (deploy the latest backend).',
+        style: TextStyle(fontSize: 12, color: context.mutedText),
+      );
+    }
+    final failed = p.lastOk == false;
+    final statusColor = failed ? spoiledColor(context) : AppTheme.freshGreen;
+    final from = p.source == 'manual'
+        ? 'typed in by ${p.enteredBy ?? 'an admin'}'
+        : 'read from PBS';
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'In use: ${p.monthLabel} ($from)',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'City index ${p.cityIndex.toStringAsFixed(2)}'
+              '${p.wholesaleIndex == null ? '' : '  ·  Wholesale index ${p.wholesaleIndex!.toStringAsFixed(2)}'}',
+              style: TextStyle(fontSize: 12, color: context.mutedText),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  p.lastOk == null
+                      ? Icons.schedule
+                      : failed
+                      ? Icons.error_outline
+                      : Icons.check_circle_outline,
+                  size: 18,
+                  color: p.lastOk == null ? context.mutedText : statusColor,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${p.message}\nLast check: ${_when(p.lastCheckAt)}'
+                    '${p.checking ? ' (checking now...)' : ''}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: failed ? statusColor : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Prices = base price x (index now / ${p.baseMonth} index). '
+              'The server checks the PBS website once a day and reads each new monthly report by itself.',
+              style: TextStyle(fontSize: 11, color: context.mutedText),
+            ),
+            if (p.history.length > 1) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Months saved: ${p.history.map((h) => '${h.monthLabel} ${h.cityIndex.toStringAsFixed(1)}${h.source == 'manual' ? ' (by hand)' : ''}').join(', ')}',
+                style: TextStyle(fontSize: 11, color: context.mutedText),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _busy != null ? null : _checkPbs,
+                  icon: _busy == 'prices'
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync),
+                  label: const Text('Check PBS now'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy != null ? null : _enterByHand,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Enter by hand'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
