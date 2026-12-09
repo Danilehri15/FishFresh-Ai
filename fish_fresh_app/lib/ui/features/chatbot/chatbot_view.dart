@@ -44,6 +44,47 @@ class _ChatbotViewState extends State<ChatbotView> {
     });
   }
 
+  /// Renders a small subset of Markdown (bold, italic, bullet lines) into a
+  /// styled [TextSpan] without any external package.
+  TextSpan _renderMarkdown(String text, TextStyle base) {
+    final boldStyle = base.copyWith(fontWeight: FontWeight.bold);
+    final italicStyle = base.copyWith(fontStyle: FontStyle.italic);
+
+    // Normalize leading "- " / "* " bullets to a "• " marker, line by line.
+    final normalized = text.split('\n').map((line) {
+      final trimmed = line.trimLeft();
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        final indent = line.substring(0, line.length - trimmed.length);
+        return '$indent• ${trimmed.substring(2)}';
+      }
+      return line;
+    }).join('\n');
+
+    final spans = <TextSpan>[];
+    // Matches **bold**, *italic*, or _italic_.
+    final pattern = RegExp(r'\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_');
+    int index = 0;
+    for (final match in pattern.allMatches(normalized)) {
+      if (match.start > index) {
+        spans.add(TextSpan(
+            text: normalized.substring(index, match.start), style: base));
+      }
+      if (match.group(1) != null) {
+        spans.add(TextSpan(text: match.group(1), style: boldStyle));
+      } else if (match.group(2) != null) {
+        spans.add(TextSpan(text: match.group(2), style: italicStyle));
+      } else {
+        spans.add(TextSpan(text: match.group(3), style: italicStyle));
+      }
+      index = match.end;
+    }
+    if (index < normalized.length) {
+      spans.add(TextSpan(text: normalized.substring(index), style: base));
+    }
+
+    return TextSpan(style: base, children: spans);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppStateProvider>();
@@ -108,14 +149,25 @@ class _ChatbotViewState extends State<ChatbotView> {
                         )
                       ],
                     ),
-                    child: Text(
-                      msg.text,
-                      style: TextStyle(
-                        color: msg.isUser ? Colors.white : context.textColor,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
+                    child: msg.isUser
+                        ? Text(
+                            msg.text,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          )
+                        : Text.rich(
+                            _renderMarkdown(
+                              msg.text,
+                              TextStyle(
+                                color: context.textColor,
+                                fontSize: 13,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
                   ),
                 );
               },
