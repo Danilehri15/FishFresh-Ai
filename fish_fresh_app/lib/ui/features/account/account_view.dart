@@ -26,8 +26,20 @@ class _AccountViewState extends State<AccountView> {
   final _nameCtrl = TextEditingController();
 
   Future<void> _submit(AppStateProvider appState) async {
-    if (_emailCtrl.text.isEmpty || _passCtrl.text.isEmpty) return;
-    if (!_isLogin && _nameCtrl.text.isEmpty) return;
+    if (!_isLogin && _nameCtrl.text.trim().isEmpty) {
+      showTopToast(context, 'Please enter your full name.',
+          kind: ToastKind.error);
+      return;
+    }
+    if (_emailCtrl.text.trim().isEmpty) {
+      showTopToast(context, 'Please enter your email.', kind: ToastKind.error);
+      return;
+    }
+    if (_passCtrl.text.isEmpty) {
+      showTopToast(context, 'Please enter your password.',
+          kind: ToastKind.error);
+      return;
+    }
 
     setState(() => _isLoading = true);
 
