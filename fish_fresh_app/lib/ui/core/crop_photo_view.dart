@@ -37,11 +37,13 @@ Future<Uint8List?> cropPhoto(
   Uint8List bytes, {
   String title = 'Crop photo',
   List<CropShape> shapes = CropShape.photo,
+  bool lens = false,
 }) {
   return Navigator.of(context).push<Uint8List>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CropPhotoView(bytes: bytes, title: title, shapes: shapes),
+      builder: (_) =>
+          CropPhotoView(bytes: bytes, title: title, shapes: shapes, lens: lens),
     ),
   );
 }
@@ -51,11 +53,16 @@ class CropPhotoView extends StatefulWidget {
   final String title;
   final List<CropShape> shapes;
 
+  /// Google Lens-style: no aspect-ratio chips and no "Use full photo" button —
+  /// just a free-form draggable frame, pre-placed on the main subject.
+  final bool lens;
+
   const CropPhotoView({
     super.key,
     required this.bytes,
     required this.title,
     required this.shapes,
+    this.lens = false,
   });
 
   @override
@@ -111,12 +118,26 @@ class _CropPhotoViewState extends State<CropPhotoView> {
                 child: Crop(
                   image: widget.bytes,
                   controller: _controller,
-                  aspectRatio: _shape.ratio,
-                  // start with the whole photo selected
+                  aspectRatio: widget.lens ? null : _shape.ratio,
+                  radius: widget.lens ? 16 : 0,
+                  cornerDotBuilder: widget.lens
+                      ? (size, edge) => const DotControl(color: Colors.white)
+                      : null,
                   initialRectBuilder: InitialRectBuilder.withBuilder(
-                    (viewport, image) => _shape.ratio == null
-                        ? image
-                        : _fit(image, _shape.ratio!),
+                    (viewport, image) {
+                      // Lens mode: frame the main subject (centred ~82%);
+                      // otherwise start with the whole photo / ratio fit.
+                      if (widget.lens) {
+                        return Rect.fromCenter(
+                          center: image.center,
+                          width: image.width * 0.82,
+                          height: image.height * 0.82,
+                        );
+                      }
+                      return _shape.ratio == null
+                          ? image
+                          : _fit(image, _shape.ratio!);
+                    },
                   ),
                   baseColor: Colors.black,
                   maskColor: Colors.black.withValues(alpha: 0.6),
@@ -129,14 +150,16 @@ class _CropPhotoViewState extends State<CropPhotoView> {
               ),
             ),
             Text(
-              'Drag the corners to choose the part to keep',
+              widget.lens
+                  ? 'Drag the frame to fit the fish'
+                  : 'Drag the corners to choose the part to keep',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 12,
               ),
             ),
             const SizedBox(height: 10),
-            if (widget.shapes.length > 1)
+            if (!widget.lens && widget.shapes.length > 1)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -177,22 +200,25 @@ class _CropPhotoViewState extends State<CropPhotoView> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.5),
+                  // "Use full photo" is only for the non-Lens flows.
+                  if (!widget.lens) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.5),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        onPressed: _status == CropStatus.cropping
+                            ? null
+                            : () => Navigator.pop(context, widget.bytes),
+                        child: const Text('Use full photo'),
                       ),
-                      onPressed: _status == CropStatus.cropping
-                          ? null
-                          : () => Navigator.pop(context, widget.bytes),
-                      child: const Text('Use full photo'),
                     ),
-                  ),
-                  const SizedBox(width: 12),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
@@ -215,9 +241,13 @@ class _CropPhotoViewState extends State<CropPhotoView> {
                                 color: Colors.black,
                               ),
                             )
-                          : const Icon(Icons.crop_rounded),
+                          : Icon(widget.lens
+                              ? Icons.auto_awesome
+                              : Icons.crop_rounded),
                       label: Text(
-                        _status == CropStatus.cropping ? 'Cropping…' : 'Crop',
+                        _status == CropStatus.cropping
+                            ? (widget.lens ? 'Scanning…' : 'Cropping…')
+                            : (widget.lens ? 'Scan' : 'Crop'),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),

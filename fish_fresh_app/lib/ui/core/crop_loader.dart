@@ -15,6 +15,7 @@ Future<Uint8List?> openCropper(
   Uint8List bytes, {
   String title = 'Crop photo',
   bool idCard = false,
+  bool lens = false,
 }) async {
   await crop.loadLibrary();
   if (!context.mounted) return null;
@@ -23,5 +24,6 @@ Future<Uint8List?> openCropper(
     bytes,
     title: title,
     shapes: idCard ? crop.CropShape.cnic : crop.CropShape.photo,
+    lens: lens,
   );
 }
