@@ -21,12 +21,12 @@ class ScannerView extends StatefulWidget {
 class _ScannerViewState extends State<ScannerView> {
   final ImagePicker _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
-  Uint8List? _originalBytes; // before cropping, so the user can crop again
   String _selectedFileName = '';
   static const String _guide =
       'Place the whole raw fish in the photo: clear, close-up, in good light, '
       'with the entire fish inside the frame.';
 
+  /// Lens-style: pick/capture then analyze straight away — no crop or confirm step.
   Future<void> _pickImage(ImageSource source) async {
     try {
       final XFile? file = await _picker.pickImage(
@@ -35,40 +35,36 @@ class _ScannerViewState extends State<ScannerView> {
         maxHeight: 1024,
         imageQuality: 90,
       );
-      if (file != null) {
-        final bytes = await file.readAsBytes();
-        if (!mounted) return;
-        final cropped = await openCropper(context, bytes, title: 'Crop fish photo');
-        if (cropped == null || !mounted) return; // closed the crop screen
-        setState(() {
-          _originalBytes = bytes;
-          _selectedImageBytes = cropped;
-          _selectedFileName = file.name;
-        });
-      }
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      // Lens-style crop: a draggable frame pre-placed on the fish, then it
+      // analyzes automatically. Closing the crop screen cancels.
+      final cropped =
+          await openCropper(context, bytes, title: 'Crop fish photo', lens: true);
+      if (cropped == null || !mounted) return;
+      setState(() {
+        _selectedImageBytes = cropped;
+        _selectedFileName = file.name;
+      });
+      await _runScan();
     } catch (e) {
       if (!mounted) return;
       showTopToast(context, 'Could not open the photo: $e', kind: ToastKind.error);
     }
   }
 
-  Future<void> _recrop() async {
-    final original = _originalBytes;
-    if (original == null) return;
-    final cropped = await openCropper(context, original, title: 'Crop fish photo');
-    if (cropped != null && mounted) setState(() => _selectedImageBytes = cropped);
-  }
-
   Future<void> _runScan() async {
-    if (_selectedImageBytes == null) return;
+    final bytes = _selectedImageBytes;
+    if (bytes == null) return;
     final state = context.read<AppStateProvider>();
 
     try {
-      final res = await state.scanFishImage(_selectedImageBytes!, _selectedFileName);
+      final res = await state.scanFishImage(bytes, _selectedFileName);
       if (mounted && res != null) {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => ResultView(result: res, imageBytes: _selectedImageBytes)),
+          MaterialPageRoute(builder: (_) => ResultView(result: res, imageBytes: bytes)),
         );
       }
     } catch (e) {
@@ -81,6 +77,7 @@ class _ScannerViewState extends State<ScannerView> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppStateProvider>();
+    final hasImage = _selectedImageBytes != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -90,11 +87,9 @@ class _ScannerViewState extends State<ScannerView> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            // 1. Organ Segmented Switcher removed as requested
-
             const SizedBox(height: 12),
 
-            // 2. Guide Text
+            // Guide hint
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
@@ -117,134 +112,141 @@ class _ScannerViewState extends State<ScannerView> {
 
             const SizedBox(height: 16),
 
-            // 3. Viewfinder / Image Preview Box
-            Container(
-              height: 280,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: context.surfaceColor,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.primaryTeal.withValues(alpha: 0.3), width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: _selectedImageBytes != null
-                    ? Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Blurred copy fills the frame behind the photo...
-                          ImageFiltered(
-                            imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                            child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
-                          ),
-                          ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
-                          // ...and the whole photo is shown, never cropped.
-                          Image.memory(_selectedImageBytes!, fit: BoxFit.contain),
-                          if (state.isScanning)
-                            const FishScanOverlay()
-                          else ...[
-                            Positioned(
-                              top: 8,
-                              left: 8,
-                              child: IconButton.filled(
-                                tooltip: 'Crop',
-                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                                icon: const Icon(Icons.crop_rounded, color: Colors.white, size: 18),
-                                onPressed: _recrop,
-                              ),
+            // Viewfinder — tap to pick (empty) or re-scan (after an error).
+            GestureDetector(
+              onTap: state.isScanning
+                  ? null
+                  : (hasImage ? _runScan : () => _pickImage(ImageSource.gallery)),
+              child: Container(
+                height: 320,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: context.surfaceColor,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: AppTheme.primaryTeal.withValues(alpha: 0.3), width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: hasImage
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ImageFiltered(
+                              imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                              child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
                             ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: IconButton.filled(
-                                tooltip: 'Remove photo',
-                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                                icon: const Icon(Icons.close, color: Colors.white, size: 18),
-                                onPressed: () => setState(() {
-                                  _selectedImageBytes = null;
-                                  _originalBytes = null;
-                                }),
+                            ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
+                            Image.memory(_selectedImageBytes!, fit: BoxFit.contain),
+                            if (state.isScanning)
+                              const FishScanOverlay()
+                            else ...[
+                              // Idle with an image only happens after a failed scan.
+                              Positioned.fill(
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  child: const Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.refresh, color: Colors.white, size: 40),
+                                      SizedBox(height: 8),
+                                      Text('Tap to scan again',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold)),
+                                    ],
+                                  ),
+                                ),
                               ),
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: IconButton.filled(
+                                  tooltip: 'Remove photo',
+                                  style: IconButton.styleFrom(
+                                      backgroundColor: Colors.black54),
+                                  icon: const Icon(Icons.close,
+                                      color: Colors.white, size: 18),
+                                  onPressed: () =>
+                                      setState(() => _selectedImageBytes = null),
+                                ),
+                              ),
+                            ],
+                          ],
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.center_focus_strong,
+                                size: 60, color: context.mutedText),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Tap to scan a fish',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: context.mutedText),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Opens your photos — analyzed instantly',
+                              style: TextStyle(fontSize: 11, color: context.mutedText),
                             ),
                           ],
-                        ],
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_a_photo_outlined, size: 54, color: context.mutedText),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Take or upload a photo of a whole raw fish',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.bold, color: context.mutedText),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Supports JPG, PNG, WEBP',
-                            style: TextStyle(fontSize: 11, color: context.mutedText),
-                          ),
-                        ],
-                      ),
+                        ),
+                ),
               ),
             ),
 
             const SizedBox(height: 20),
 
-            // 4. Capture Controls
+            // Two entry points, just like Lens — each scans immediately on selection.
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: BorderSide(color: context.accentColor),
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryTeal,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
                     ),
-                    icon: Icon(Icons.camera_alt, color: context.accentColor),
-                    label: Text('Camera', style: TextStyle(color: context.accentColor)),
-                    onPressed: () => _pickImage(ImageSource.camera),
+                    icon: const Icon(Icons.camera_alt),
+                    label: const Text('Camera',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _pickImage(ImageSource.camera),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppTheme.accentCyan),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      side: BorderSide(color: context.accentColor),
                     ),
-                    icon: const Icon(Icons.photo_library, color: AppTheme.accentCyan),
-                    label: const Text('Gallery', style: TextStyle(color: AppTheme.accentCyan)),
-                    onPressed: () => _pickImage(ImageSource.gallery),
+                    icon: Icon(Icons.photo_library, color: context.accentColor),
+                    label: Text('Gallery',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: context.accentColor)),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _pickImage(ImageSource.gallery),
                   ),
                 ),
               ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // 5. Submit Scan Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryTeal,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                icon: Icon(state.isScanning ? Icons.set_meal : Icons.auto_awesome),
-                label: Text(
-                  state.isScanning ? 'Scanning fish…' : 'Run Quality Scan',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                onPressed: (_selectedImageBytes != null && !state.isScanning) ? _runScan : null,
-              ),
             ),
           ],
         ),
