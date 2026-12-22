@@ -208,15 +208,17 @@ class _HeatLayerState extends State<HeatLayer>
     final score = _score(g);
     final heat = Heat.of(score);
     final percent = '${(score * 100).round()}%';
+    final scans = g.items.fold(0, (sum, m) => sum + m.totalScans);
     return Marker(
-      key: ValueKey('${g.items.first.marketName}${g.items.length}'),
+      // a new scan makes the label pop in again
+      key: ValueKey('${g.items.first.marketName}${g.items.length}/$scans'),
       point: g.center(marketPlace),
       width: 118,
       height: 56,
       child: _PopIn(
         child: PressScale(
           semanticLabel: one
-              ? '${g.items.first.marketName}, $percent fresh, ${heat.label}'
+              ? '${g.items.first.title}, $percent fresh, ${heat.label}'
               : '${g.items.length} markets, $percent fresh, ${heat.label}',
           onTap: () => one || camera.zoom >= 15
               ? widget.onMarket(g.items.first)

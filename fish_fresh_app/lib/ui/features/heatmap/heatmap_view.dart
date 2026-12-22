@@ -75,32 +75,27 @@ class _HeatmapViewState extends State<HeatmapView>
     super.didChangeDependencies();
     final open = Visibility.of(context);
     if (open && !_open) {
-      if (_heatmapData.isEmpty && !_isLoading) _loading = _fetchData();
+      if (!_isLoading) _loading = _fetchData(); // with the scans made since
       if (_me == null) _openNearMe();
     }
     _open = open;
   }
 
+  /// Loads every city at once. What is on the map stays until the new numbers
+  /// are in, also when the server does not answer.
   Future<void> _fetchData() async {
-    setState(() => _isLoading = true);
-    try {
-      final data = await _apiService.fetchHeatmapData(city: _selectedCity);
-      List<MarketShop> shops = [];
-      try {
-        shops = await MarketplaceApiService.instance.fetchShops(
-          city: _selectedCity,
-        );
-      } catch (_) {} // the heatmap still works if the marketplace is offline
-
-      if (!mounted) return;
-      setState(() {
-        _heatmapData = data;
-        _shops = shops;
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    if (_heatmapData.isEmpty) setState(() => _isLoading = true);
+    final (markets, shops) = await (
+      _apiService.fetchHeatmapData(),
+      MarketplaceApiService.instance.fetchShops().catchError((_) => _shops),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      final scanned = markets.where((m) => m.totalScans > 0).toList();
+      if (scanned.isNotEmpty) _heatmapData = scanned;
+      _shops = shops;
+      _isLoading = false;
+    });
   }
 
   @override
@@ -160,7 +155,6 @@ class _HeatmapViewState extends State<HeatmapView>
       final all = _allCities(_mapController.camera.nonRotatedSize);
       _flyTo(all.center, all.zoom);
     }
-    _loading = _fetchData();
   }
 
   /// Asks for location the way a scan does. Null when it is not allowed.
@@ -327,7 +321,7 @@ class _HeatmapViewState extends State<HeatmapView>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            market.marketName,
+                            market.title,
                             style: TextStyle(
                               fontSize: 21,
                               height: 1.2,
@@ -336,14 +330,16 @@ class _HeatmapViewState extends State<HeatmapView>
                               color: ctx.headingColor,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            market.city,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: ctx.mutedText,
+                          if (market.subtitle.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              market.subtitle,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: ctx.mutedText,
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 12),
                           Pill(label, tone, icon: icon),
                         ],
@@ -400,7 +396,8 @@ class _HeatmapViewState extends State<HeatmapView>
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'From ${market.totalScans} scans: '
+                  'From ${market.totalScans} '
+                  '${market.totalScans == 1 ? 'scan' : 'scans'}: '
                   '${market.freshCount} fresh, ${market.spoiledCount} spoiled',
                   style: TextStyle(fontSize: 14, color: ctx.mutedText),
                 ),

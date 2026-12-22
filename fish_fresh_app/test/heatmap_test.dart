@@ -52,7 +52,17 @@ Map<String, dynamic> _market(String name, double lat, double lng) => {
   'spoiled_count': 1,
 };
 
+/// What the server answers.
+List<Map<String, dynamic>> markets = [];
+
 void main() {
+  setUp(
+    () => markets = [
+      _market('Near', 33.70, 73.05),
+      _market('Karachi', 24.85, 67.01),
+    ],
+  );
+
   Finder you() => find.bySemanticsLabel('You are here');
   MapCamera view(WidgetTester t) => t
       .widget<FlutterMap>(find.byType(FlutterMap, skipOffstage: false))
@@ -73,12 +83,7 @@ void main() {
       () => MockClient(
         (r) async => switch (r.url.path) {
           '/api/heatmap' => http.Response(
-            jsonEncode({
-              'markets': [
-                _market('Near', 33.70, 73.05),
-                _market('Karachi', 24.85, 67.01),
-              ],
-            }),
+            jsonEncode({'markets': markets}),
             200,
           ),
           final p when p.endsWith('.png') => http.Response.bytes(
@@ -113,6 +118,20 @@ void main() {
     await open(tester, 0);
     await open(tester, 1);
     expect(phone.asked, 1); // known by now
+  });
+
+  testWidgets('a new scan is on the map the next time it is opened', (
+    tester,
+  ) async {
+    GeolocatorPlatform.instance = _Phone(LocationPermission.whileInUse);
+    await open(tester, 1);
+    final spot = find.bySemanticsLabel(RegExp('scanned around here'));
+    expect(spot, findsNothing);
+
+    markets.add(_market('Live Scan Area (33.66, 73.02)', 33.66, 73.02));
+    await open(tester, 0);
+    await open(tester, 1);
+    expect(spot, findsOneWidget);
   });
 
   testWidgets('saying no keeps all cities in view', (tester) async {

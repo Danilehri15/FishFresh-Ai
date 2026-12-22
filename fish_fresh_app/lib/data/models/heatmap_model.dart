@@ -43,10 +43,16 @@ class MarketHeatmapPoint {
     );
   }
 
+  /// Scans made away from any market get their own spot, named by its position.
+  bool get _isScanSpot => marketName.startsWith('Live Scan Area');
+  String get title => _isScanSpot ? 'Fish scanned around here' : marketName;
+  String get subtitle => city == 'All' ? '' : city;
+
   Color get color {
     final hex = colorHex.replaceFirst('#', '');
     return Color(int.parse('FF$hex', radix: 16));
   }
 
-  double get freshPercentage => totalScans > 0 ? (freshCount / totalScans) * 100 : 0;
+  double get freshPercentage =>
+      totalScans > 0 ? (freshCount / totalScans) * 100 : 0;
 }
