@@ -454,3 +454,38 @@ Widget? hideCounter(
   required bool isFocused,
   required int? maxLength,
 }) => null;
+
+/// The fish on a green card (use inside a Stack). It keeps clear of the card's
+/// right edge, and shrinks on narrow phones so it doesn't cover the text.
+class HeroFish extends StatelessWidget {
+  static const _edgeGap = 22.0;
+
+  final double maxWidth;
+  final double textWidth;
+  final Widget child;
+  const HeroFish({
+    super.key,
+    required this.maxWidth,
+    required this.textWidth,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (context, box) => Padding(
+        padding: const EdgeInsets.only(right: _edgeGap),
+        child: Align(
+          alignment: const Alignment(1, 0.2),
+          child: SizedBox(
+            width: (box.maxWidth - textWidth - _edgeGap).clamp(
+              110.0,
+              maxWidth,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+}

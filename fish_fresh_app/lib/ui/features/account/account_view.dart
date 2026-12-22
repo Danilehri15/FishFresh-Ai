@@ -193,12 +193,11 @@ class _AccountViewState extends State<AccountView> {
                       ),
                       child: Stack(
                         children: [
-                          Positioned(
-                            right: -10,
-                            bottom: 8,
+                          HeroFish(
+                            maxWidth: 150,
+                            textWidth: 160,
                             child: Image.asset(
                               'assets/branding/hero_fish.png',
-                              width: 158,
                               excludeFromSemantics: true,
                             ),
                           ),

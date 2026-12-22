@@ -143,7 +143,6 @@ class _HeroCard extends StatelessWidget {
     final still = MediaQuery.of(context).disableAnimations;
     Widget fish = Image.asset(
       'assets/branding/hero_fish.png',
-      width: 178,
       filterQuality: FilterQuality.medium,
       excludeFromSemantics: true,
     );
@@ -187,7 +186,7 @@ class _HeroCard extends StatelessWidget {
             Positioned(right: 150, bottom: -46, child: bubble(110, 0.06)),
             Positioned(right: 22, top: 30, child: bubble(12, 0.28)),
             Positioned(right: 44, top: 54, child: bubble(7, 0.28)),
-            Positioned(right: -4, bottom: 28, child: fish),
+            HeroFish(maxWidth: 178, textWidth: 160, child: fish),
             Padding(
               padding: const EdgeInsets.all(22),
               child: Column(
