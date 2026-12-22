@@ -212,7 +212,7 @@ class MaxWidth extends StatelessWidget {
 /// The 8 species: one short name everywhere, and a photo in assets/species.
 const _speciesNames = {
   'rohu': 'Rohu',
-  'sufaid_rohu': 'Sufaid Rohu',
+  'sufaid_rohu': 'Silver Barb',
   'tilapia': 'Nile Tilapia',
   'sulemani': 'Sulemani',
   'pomfret': 'Poplet',

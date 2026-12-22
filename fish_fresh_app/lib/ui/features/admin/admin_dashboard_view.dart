@@ -6,6 +6,7 @@ import '../../../data/services/admin_api_service.dart';
 import '../../../data/services/google_auth_service.dart';
 import '../../core/theme.dart';
 import '../../core/theme_toggle.dart';
+import '../../core/ui_kit.dart';
 import 'admin_login_view.dart';
 import 'admin_user_detail_view.dart';
 import 'admin_market_tab.dart';
@@ -287,7 +288,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   }
 
   Widget _speciesRow(ChartPoint sp, double max) {
-    final name = sp.label.replaceAll('_', ' ');
+    final name = fishName(sp.label, sp.label.replaceAll('_', ' '));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(

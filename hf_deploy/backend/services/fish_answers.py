@@ -146,7 +146,7 @@ def _has(words: str, text: str) -> bool:
 
 def which_fish(text: str) -> Optional[str]:
     text = text.lower()
-    if _has(r"\bbarbs?\b", text):
+    if _has(r"\bbarbs?\b|\bs[ua]fai?d ra?o?hu", text):
         return "sufaid_rohu"
     return next((k for k, words in FISH_WORDS.items() if _has(words, text)), None)
 

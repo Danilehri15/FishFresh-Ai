@@ -296,7 +296,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
             if (c != null && c.isVerified) ...[
               DetailRow(
                 'Fish seen',
-                '${fishName(null, c.speciesName)}'
+                '${fishName(c.unknownSpecies ? null : c.species, c.speciesName)}'
                     '${c.unknownSpecies ? '' : ', ${c.speciesConfidence.round()}% sure'}',
               ),
               DetailRow('Checked', timeAgo(c.checkedAt)),
@@ -397,7 +397,7 @@ class _ListingDetailViewState extends State<ListingDetailView> {
           isDemo: l.isDemo,
           name: l.sellerName,
           message:
-              'Hi, I saw your ${l.speciesName} (Rs. ${l.pricePerKg}/kg) on Fish Fresh. Is it still available?',
+              'Hi, I saw your ${fishName(l.species, l.speciesName)} (Rs. ${l.pricePerKg}/kg) on Fish Fresh. Is it still available?',
         ),
         const SizedBox(height: 6),
         if (!l.isDemo) // starter shops have placeholder numbers

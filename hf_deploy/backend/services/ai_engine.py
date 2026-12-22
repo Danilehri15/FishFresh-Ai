@@ -18,10 +18,9 @@ except ImportError:  # pragma: no cover - local fallback
 
     Interpreter = _tf.lite.Interpreter
 
-# Below this top-1 confidence the fish is reported as "possibly not one of our
-# supported species" (the model can only choose among its 8 classes, so a fish
-# it was never trained on still gets one of those names). On held-out photos,
-# 0.50 flags ~6% of known fish and ~20% of simulated unknown species.
+# Used only when SpeciesJudge (below) is switched off or its files are missing:
+# below this top-1 confidence of the first network the fish is "unknown". That
+# network can only choose among our 8 fish, so most other fish still got a name.
 UNKNOWN_SPECIES_THRESHOLD = float(os.getenv("SPECIES_UNKNOWN_THRESHOLD", "0.50"))
 
 # --- Non-fish gatekeeper rules (measured on 1,014 fish + 11 non-fish photos) ---
@@ -84,6 +83,64 @@ class TFLiteModel:
         self.it.invoke()
         return [self.it.get_tensor(i).copy() for i in self._outs]
 
+
+def _softmax(z: np.ndarray) -> np.ndarray:
+    e = np.exp(z - z.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+
+HORSE_MACKEREL = 1  # its place in species_detection_labels.json
+
+
+class SpeciesJudge:
+    """Names the fish, or says that it is none of ours.
+
+    It combines three opinions:
+      1. the first species network (8 answers);
+      2. a newer network that was also trained on photos of more than 400 other
+         species and can answer "another fish" (two views of the photo);
+      3. a small layer on the features the fish check already has.
+    How far each opinion is trusted, for each fish, was learned on photos that
+    none of them was trained on (models/species_judge.npz).
+    """
+
+    def __init__(self, folder: Path):
+        self.network = TFLiteModel(folder / "species_open.tflite")
+        with np.load(folder / "species_judge.npz") as z:
+            self.d = {k: z[k].astype(np.float32) for k in z.files}
+        self.unknown_from = float(os.getenv("SPECIES_UNKNOWN_FROM", float(self.d["unknown_from"])))
+
+    @staticmethod
+    def _signals(p: np.ndarray) -> np.ndarray:
+        """10 answers (8 fish, another fish, silver carp) -> logs of 8 fish + other."""
+        p = np.append(p[:8], p[8] + p[9])
+        other = np.clip(p[8], 1e-4, 1 - 1e-4)
+        return np.append(np.log(np.clip(p, 1e-4, 1)), np.log(other / (1 - other)))
+
+    def _third_opinion(self, features: np.ndarray) -> np.ndarray:
+        x = (features - self.d["mean"]) / self.d["spread"]
+        hidden = np.maximum(np.einsum("nij,i->nj", self.d["w1"], x) + self.d["b1"], 0)
+        return _softmax(np.einsum("nij,ni->nj", self.d["w2"], hidden) + self.d["b2"]).mean(axis=0)
+
+    def __call__(self, first: np.ndarray, whole: np.ndarray, middle: np.ndarray, features: np.ndarray) -> np.ndarray:
+        """Chance of each of our 8 fish, then the chance of another fish."""
+        second = (self.network(whole)[0][0] + self.network(middle)[0][0]) / 2
+        x = np.concatenate([self._signals(second), np.log(np.clip(first, 1e-4, 1)), [first.max()],
+                            self._signals(self._third_opinion(features))])
+        chances = _softmax((x - self.d["mix_mean"]) / self.d["mix_spread"] @ self.d["mix_w"] + self.d["mix_b"])
+        # The first network knows horse mackerel best (also a whole pile of them).
+        if first.argmax() == HORSE_MACKEREL and first.max() >= 0.90 and chances[8] < 0.97:
+            return np.append(first, 0.0)
+        return chances
+
+    def is_sea_animal(self, features: np.ndarray, other_fish: float) -> bool:
+        """Dolphins, squid, penguins ... look like fish to the fish check. They are
+        turned away only when they do not look like one of our fish either."""
+        z = float(features @ self.d["sea_w"] + self.d["sea_b"])
+        limit = self.d["sea_from"][0] if other_fish >= self.unknown_from else self.d["sea_from"][1]
+        return 1 / (1 + np.exp(-np.clip(z, -30, 30))) >= limit
+
+
 SPECIES_METADATA_MAP = {
     "rohu": {
         "display_name": "Rohu",
@@ -94,12 +151,12 @@ SPECIES_METADATA_MAP = {
         "description": "The most popular freshwater carp in Pakistan. Known for its firm, flavorful white flesh, high protein, and cultural importance in Pakistani cuisine."
     },
     "sufaid_rohu": {
-        "display_name": "Sufaid Rohu / Silver Carp",
-        "local_name": "Sufaid Rahu",
-        "scientific_name": "Hypophthalmichthys molitrix",
-        "category": "Freshwater Silver Carp",
+        "display_name": "Silver Barb",
+        "local_name": "Java Barb",
+        "scientific_name": "Barbonymus gonionotus",
+        "category": "Freshwater Barb",
         "typical_market_price_pkr": 600,
-        "description": "A silvery freshwater carp cultivated widely across Punjab and Sindh aquaculture farms. Lean texture with delicate, tender meat."
+        "description": "A shiny river fish from South-East Asia that is farmed in many countries. Lean and mild, with fine bones."
     },
     "tilapia": {
         "display_name": "Dayya / Nile Tilapia",
@@ -159,6 +216,7 @@ class AIEngine:
         self.fish_gate_w = None
         self.fish_gate_b = 0.0
         self.fish_gate_threshold = 0.5
+        self.judge: Optional[SpeciesJudge] = None
         self.species_labels = []
         self.freshness_labels = []
         # LiteRT interpreters are not thread-safe: one scan at a time.
@@ -193,10 +251,18 @@ class AIEngine:
         except Exception as e:
             print(f"[AI Engine] Notice on Gatekeeper: {e}")
 
+        # SPECIES_JUDGE=off on the server goes back to the first network alone.
+        if os.getenv("SPECIES_JUDGE", "on").lower() != "off":
+            try:
+                self.judge = SpeciesJudge(MODELS_DIR)
+                print("[AI Engine] Loaded the species judge")
+            except Exception as e:
+                print(f"[AI Engine] Species judge not available, first network only: {e}")
+
         # Warm up so the first user scan is quick.
         try:
             dummy = np.zeros((1, 224, 224, 3), dtype=np.float32)
-            for m in (self.species_model, self.freshness_model, self.gatekeeper_model):
+            for m in (self.species_model, self.freshness_model, self.gatekeeper_model, self.judge and self.judge.network):
                 if m is not None:
                     m(dummy)
             print("[AI Engine] Models warmed up and ready for instant inference!")
@@ -210,23 +276,18 @@ class AIEngine:
         probs = next(o for o in outs if o.size == 1000).reshape(-1)
         return feat, probs
 
-    def check_gatekeeper(self, batch_img: np.ndarray, species_conf: float) -> Tuple[bool, Optional[str], float]:
+    def check_gatekeeper(self, features: Optional[np.ndarray], probs: Optional[np.ndarray],
+                         species_conf: float) -> Tuple[bool, Optional[str], float]:
         """Return (is_non_fish, detected_label, label_confidence_percent).
 
-        `species_conf` is the species model's top-1 confidence for the same photo.
+        `species_conf` is the first network's top-1 confidence for the same photo.
         """
-        if self.gatekeeper_model is None:
+        if probs is None:
             return False, None, 0.0
-        try:
-            # MobileNetV3 has its own input scaling built in: raw 0-255 pixels go in.
-            feat, probs = self._gate_outputs(batch_img)
-            if self.fish_gate_w is not None:
-                return self.fish_gate_decision(feat, probs)
-            # Fallback (fish_gate.json missing): the older word-list rules.
-            return self.gatekeeper_decision(probs, species_conf)
-        except Exception as e:
-            print(f"[Gatekeeper Error] {e}")
-            return False, None, 0.0
+        if self.fish_gate_w is not None:
+            return self.fish_gate_decision(features, probs)
+        # Fallback (fish_gate.json missing): the older word-list rules.
+        return self.gatekeeper_decision(probs, species_conf)
 
     def fish_gate_score(self, features: np.ndarray) -> float:
         z = float(np.dot(features.astype(np.float32), self.fish_gate_w) + self.fish_gate_b)
@@ -346,23 +407,50 @@ class AIEngine:
         with self._lock:
             return self._predict(image_bytes, filename)
 
+    @staticmethod
+    def _batch(photo: Image.Image, box: Optional[Tuple[float, float, float, float]] = None) -> np.ndarray:
+        return np.asarray(photo.resize(DEFAULT_IMAGE_SIZE, box=box), dtype=np.float32)[None]
+
     def _predict(self, image_bytes: bytes, filename: str) -> Dict[str, Any]:
         if self.species_model is None or self.freshness_model is None:
             raise RuntimeError("Models not loaded properly.")
 
         with Image.open(io.BytesIO(image_bytes)) as pil_img:
-            rgb = pil_img.convert("RGB").resize(DEFAULT_IMAGE_SIZE)
-            batch = np.expand_dims(np.array(rgb, dtype=np.float32), axis=0)
+            photo = pil_img.convert("RGB")
+        batch = self._batch(photo)
 
-        # 1. Species Inference (first: its confidence helps the gatekeeper decide)
+        # 1. The first species network, and the general features of the photo
         species_preds = self.species_model(batch)[0][0]
+        features = probs = None
+        if self.gatekeeper_model is not None:
+            try:
+                # MobileNetV3 has its own input scaling built in: raw 0-255 pixels go in.
+                features, probs = self._gate_outputs(batch)
+            except Exception as e:
+                print(f"[Gatekeeper Error] {e}")
+
+        # 2. Is this a fish at all?
+        is_non_fish, _, _ = self.check_gatekeeper(features, probs, float(species_preds.max()))
+
+        # 3. Which fish is it, or is it another one?
+        is_unknown = bool(species_preds.max() < UNKNOWN_SPECIES_THRESHOLD)
+        if self.judge is not None and features is not None and not is_non_fish:
+            try:
+                w, h = photo.size
+                middle = self._batch(photo, box=(0.09 * w, 0.09 * h, 0.91 * w, 0.91 * h))
+                chances = self.judge(species_preds, batch, middle, features)
+                other = float(chances[8])
+                is_non_fish = self.judge.is_sea_animal(features, other)
+                is_unknown = other >= self.judge.unknown_from
+                species_preds = chances[:8]
+            except Exception as e:  # the first network's answer still counts
+                print(f"[Species Judge Error] {e}")
+
         top_idx = int(np.argmax(species_preds))
         species_key = self.species_labels[top_idx]
         species_conf = float(species_preds[top_idx])
         species_info = SPECIES_METADATA_MAP.get(species_key, {})
 
-        # 2. Gatekeeper Check (is this a fish at all?)
-        is_non_fish, detected_name, obj_conf = self.check_gatekeeper(batch, species_conf)
         if is_non_fish:
             return {
                 "image_file": filename,
@@ -383,7 +471,7 @@ class AIEngine:
             for idx in top_indices
         ]
 
-        # 3. Freshness Inference
+        # 4. Freshness Inference
         freshness_raw = float(self.freshness_model(batch)[0].reshape(-1)[0])
         spoiled_idx = self.freshness_labels.index("spoiled") if "spoiled" in self.freshness_labels else 1
         spoiled_prob = freshness_raw if spoiled_idx == 1 else (1.0 - freshness_raw)
@@ -392,7 +480,7 @@ class AIEngine:
         freshness_label = "Fresh" if is_fresh else "Spoiled"
         freshness_confidence = (fresh_prob if is_fresh else spoiled_prob) * 100
 
-        # 4. Shelf-Life Engine
+        # 5. Shelf-Life Engine
         shelf_life = self.estimate_shelf_life(fresh_prob, species_key)
 
         return {
@@ -409,7 +497,7 @@ class AIEngine:
                 "description": species_info.get("description", ""),
                 "confidence_percent": round(species_conf * 100, 2),
                 "is_uncertain": bool(species_conf * 100 < 65.0),
-                "is_unknown_species": bool(species_conf < UNKNOWN_SPECIES_THRESHOLD),
+                "is_unknown_species": is_unknown,
                 "top_predictions": top_species_ranking,
             },
             "freshness_detection": {

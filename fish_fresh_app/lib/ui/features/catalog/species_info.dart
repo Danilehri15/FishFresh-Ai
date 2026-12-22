@@ -34,11 +34,11 @@ const speciesCatalog = [
   ),
   SpeciesInfo(
     'sufaid_rohu',
-    'Sufaid Rohu',
-    'Silver Carp',
-    'Hypophthalmichthys molitrix',
-    'Fish farms',
-    'Farmed across Punjab and Sindh. Lean and mild.',
+    'Silver Barb',
+    'Java Barb',
+    'Barbonymus gonionotus',
+    'River and farms',
+    'A shiny river fish from South-East Asia. Lean and mild.',
   ),
   SpeciesInfo(
     'tilapia',

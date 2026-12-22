@@ -772,7 +772,7 @@ DEMO_SHOPS = [
     ("I-8 Machli Ghar", "I-8 Markaz", "Commercial Area, I-8 Markaz", 33.6681, 73.0757, False,
      "Family fish shop since 2009. Rohu and Sulemani every morning."),
     ("G-11 River Fish Point", "G-11 Markaz", "G-11 Markaz, Islamabad", 33.6684, 72.9968, False,
-     "Farm-fresh Rohu, Silver Carp and Tilapia from Punjab fish farms."),
+     "Farm-fresh Rohu, Silver Barb and Tilapia."),
     ("Jinnah Super Fish Market", "F-7 Markaz", "Jinnah Super Market, F-7", 33.7215, 73.0560, True,
      "Premium Pomfret, Salmon and party orders."),
     ("I-11 Mandi Fish Wholesale", "I-11 Sabzi Mandi", "Fish Section, Sabzi Mandi I-11", 33.6455, 73.0270, False,
@@ -797,12 +797,12 @@ DEMO_LISTINGS = [
     (2, "rohu", 950, 10, "rohu_2.jpg", False, "Large Rohu, 3 kg plus."),
     (3, "rohu", 760, 30, "rohu_2.jpg", True, "Rohu, cut and cleaned on the spot."),
     (3, "sulemani", 880, 10, "sulemani_1.jpg", False, "Fresh Sulemani, limited stock."),
-    (4, "sufaid_rohu", 600, 35, "sufaid_rohu_1.jpg", True, "Silver carp (Sufaid Rohu) straight from the farm."),
+    (4, "sufaid_rohu", 600, 35, "sufaid_rohu_1.jpg", True, "Silver barb straight from the farm."),
     (4, "tilapia", 560, 25, "tilapia_1.jpg", False, "Tilapia, 400-600 g each."),
     (5, "pomfret", 1850, 6, "pomfret_2.jpg", True, "Big pomfret for BBQ."),
     (5, "salmon", 3400, 5, "salmon_2.jpg", True, "Salmon steaks or whole fish."),
     (6, "rohu", 690, 200, "rohu_1.jpg", True, "Wholesale Rohu, minimum 5 kg."),
-    (6, "sufaid_rohu", 520, 150, "sufaid_rohu_1.jpg", False, "Wholesale silver carp."),
+    (6, "sufaid_rohu", 520, 150, "sufaid_rohu_1.jpg", False, "Wholesale silver barb."),
     (6, "tilapia", 470, 120, "tilapia_1.jpg", True, "Wholesale tilapia for restaurants."),
     (7, "anchovy", 480, 15, "anchovy_1.jpg", True, "Fresh anchovies, great for frying."),
     (7, "horsemackerel", 700, 12, "horsemackerel_2.jpg", True, "Horse mackerel from Gwadar."),
@@ -860,6 +860,16 @@ def seed_demo(svc: MarketplaceService) -> int:
     return len(DEMO_SHOPS)
 
 
+def refresh_demo_texts(db):
+    """Starter shops that are already in the database get the texts above."""
+    for k, row in enumerate(DEMO_SHOPS):
+        db.market_shops.update_one({"shop_id": f"demo{k + 1:02d}", "is_demo": True},
+                                   {"$set": {"description": row[-1]}})
+    for k, row in enumerate(DEMO_LISTINGS):
+        db.market_listings.update_one({"listing_id": f"demo{k + 1:03d}", "is_demo": True},
+                                      {"$set": {"description": row[-1]}})
+
+
 def seed_demo_if_empty(svc: MarketplaceService):
     if svc.db is None:
         return
@@ -867,5 +877,7 @@ def seed_demo_if_empty(svc: MarketplaceService):
         svc.ensure_indexes()
         if svc.db.market_shops.count_documents({"is_demo": True}) == 0:
             seed_demo(svc)
+        else:
+            refresh_demo_texts(svc.db)
     except Exception as e:
         print(f"[Market] starter shops notice: {e}")

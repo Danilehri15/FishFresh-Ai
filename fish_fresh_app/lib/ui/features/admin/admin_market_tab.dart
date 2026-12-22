@@ -6,6 +6,7 @@ import '../../../data/models/admin_models.dart';
 import '../../../data/models/market_models.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import '../marketplace/listing_detail_view.dart';
 import '../marketplace/market_widgets.dart';
 import 'admin_widgets.dart';
@@ -776,7 +777,9 @@ class _AdminMarketTabState extends State<AdminMarketTab>
           borderRadius: BorderRadius.circular(8),
           child: SizedBox(width: 52, height: 52, child: ListingPhoto(l)),
         ),
-        title: Text('${l.speciesName} · Rs. ${l.pricePerKg}/kg'),
+        title: Text(
+          '${fishName(l.species, l.speciesName)} · Rs. ${l.pricePerKg}/kg',
+        ),
         subtitle: Text(
           '${l.sellerName} · ${l.city} · ${l.status}${owner.isEmpty ? '' : ' · $owner'}',
           maxLines: 2,

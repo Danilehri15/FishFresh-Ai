@@ -5,6 +5,7 @@ double _d(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
 class AiCheck {
   final String status; // verified | not_fish
+  final String species;
   final String speciesName;
   final double speciesConfidence;
   final bool unknownSpecies;
@@ -18,6 +19,7 @@ class AiCheck {
 
   AiCheck({
     required this.status,
+    required this.species,
     required this.speciesName,
     required this.speciesConfidence,
     required this.unknownSpecies,
@@ -35,6 +37,7 @@ class AiCheck {
 
   factory AiCheck.fromJson(Map<String, dynamic> j) => AiCheck(
     status: j['status'] ?? '',
+    species: j['species'] ?? '',
     speciesName: j['species_name'] ?? '',
     speciesConfidence: _d(j['species_confidence']),
     unknownSpecies: j['unknown_species'] ?? false,
@@ -306,7 +309,7 @@ class MarketAdminStats {
 /// Species the marketplace accepts (same ids as the AI model) plus "other".
 const marketSpecies = <String, String>{
   'rohu': 'Rohu',
-  'sufaid_rohu': 'Sufaid Rohu',
+  'sufaid_rohu': 'Silver Barb',
   'tilapia': 'Nile Tilapia',
   'sulemani': 'Sulemani',
   'pomfret': 'Poplet',

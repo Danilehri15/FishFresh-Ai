@@ -34,9 +34,9 @@ MARKET_DATA = [
     },
     {
         "species_id": "sufaid_rohu",
-        "display_name": "Sufaid Rohu (Silver Carp)",
-        "scientific_name": "Hypophthalmichthys molitrix",
-        "category": "Freshwater Silver Carp",
+        "display_name": "Silver Barb",
+        "scientific_name": "Barbonymus gonionotus",
+        "category": "Freshwater Barb",
         "karachi_harbour_pkr": 520,
         "lahore_market_pkr": 600,
         "islamabad_market_pkr": 650,
