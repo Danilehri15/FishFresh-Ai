@@ -9,6 +9,7 @@ import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
@@ -81,7 +82,11 @@ class _CreateListingViewState extends State<CreateListingView> {
       if (f == null) return;
       final bytes = await f.readAsBytes();
       if (!mounted) return;
-      final cropped = await openCropper(context, bytes, title: 'Crop fish photo');
+      final cropped = await openCropper(
+        context,
+        bytes,
+        title: 'Crop fish photo',
+      );
       if (cropped == null || !mounted) return; // closed the crop screen
       setState(() {
         _original = bytes;
@@ -90,7 +95,11 @@ class _CreateListingViewState extends State<CreateListingView> {
       });
     } catch (e) {
       if (mounted) {
-        showTopToast(context, 'Could not open photo: $e', kind: ToastKind.error);
+        showTopToast(
+          context,
+          'Could not open photo: $e',
+          kind: ToastKind.error,
+        );
       }
     }
   }
@@ -98,7 +107,11 @@ class _CreateListingViewState extends State<CreateListingView> {
   Future<void> _recrop() async {
     final original = _original;
     if (original == null) return;
-    final cropped = await openCropper(context, original, title: 'Crop fish photo');
+    final cropped = await openCropper(
+      context,
+      original,
+      title: 'Crop fish photo',
+    );
     if (cropped != null && mounted) setState(() => _photo = cropped);
   }
 
@@ -151,123 +164,136 @@ class _CreateListingViewState extends State<CreateListingView> {
         (context.watch<AppStateProvider>().subscription?.isPremium ?? false);
     if (_mine == null || !_mine!.canList) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Sell Fish')),
+        appBar: AppBar(title: const Text('Sell fish')),
         body: _gate(),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text('Sell Fish · ${_mine!.shop!.name}')),
+      appBar: AppBar(title: const Text('Sell fish')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Form(
             key: _form,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
               children: [
-                _shopInfo(_mine!.shop!),
-                const SizedBox(height: 14),
                 _photoBox(),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _sending
-                            ? null
-                            : () => _pick(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt),
-                        label: const Text('Camera'),
+                    for (final (src, icon, label) in const [
+                      (
+                        ImageSource.camera,
+                        Icons.photo_camera_rounded,
+                        'Camera',
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _sending
-                            ? null
-                            : () => _pick(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library),
-                        label: const Text('Gallery'),
+                      (
+                        ImageSource.gallery,
+                        Icons.photo_library_rounded,
+                        'Gallery',
                       ),
-                    ),
+                    ]) ...[
+                      if (src == ImageSource.gallery) const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: context.surfaceColor,
+                            foregroundColor: context.accentColor,
+                          ),
+                          onPressed: _sending ? null : () => _pick(src),
+                          icon: Icon(icon),
+                          label: Text(label),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 16),
+                SoftCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      DropdownButtonFormField<String>(
+                        initialValue: _species,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Fish'),
+                        items: [
+                          for (final e in marketSpecies.entries)
+                            DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ),
+                        ],
+                        onChanged: _sending
+                            ? null
+                            : (v) => setState(() => _species = v!),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _price,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Price per kg',
+                                prefixText: 'Rs ',
+                              ),
+                              validator: (v) {
+                                final n = int.tryParse((v ?? '').trim());
+                                if (n == null) return 'Enter a price';
+                                if (n < 50 || n > 20000) {
+                                  return 'Rs 50 – 20,000';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _qty,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Quantity',
+                                suffixText: 'kg',
+                              ),
+                              validator: (v) {
+                                final n = double.tryParse((v ?? '').trim());
+                                if (n == null) return 'Enter kg';
+                                if (n < 0.5 || n > 2000) {
+                                  return '0.5 – 2,000 kg';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _desc,
+                        maxLines: 2,
+                        maxLength: 300,
+                        buildCounter: hideCounter,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes (optional)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _aiSwitch(),
                 if (_mine!.limits.premium) ...[
                   const SizedBox(height: 10),
                   _topSwitch(_mine!.limits),
                 ],
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _species,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Fish',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final e in marketSpecies.entries)
-                      DropdownMenuItem(value: e.key, child: Text(e.value)),
-                  ],
-                  onChanged: _sending
-                      ? null
-                      : (v) => setState(() => _species = v!),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _price,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Price per kg',
-                          prefixText: 'Rs. ',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          final n = int.tryParse((v ?? '').trim());
-                          if (n == null) return 'Enter a price';
-                          if (n < 50 || n > 20000) return 'Rs. 50 – 20,000';
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _qty,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Quantity',
-                          suffixText: 'kg',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          final n = double.tryParse((v ?? '').trim());
-                          if (n == null) return 'Enter kg';
-                          if (n < 0.5 || n > 2000) return '0.5 – 2,000 kg';
-                          return null;
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _desc,
-                  maxLines: 3,
-                  maxLength: 300,
-                  decoration: const InputDecoration(
-                    labelText: 'Description (optional)',
-                    hintText: 'Size, catch time, cleaning…',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 _plan(premium),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -280,31 +306,12 @@ class _CreateListingViewState extends State<CreateListingView> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: _sending ? null : _submit,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.publish),
-                    label: Text(
-                      _sending
-                          ? (_verifyWithAi
-                                ? 'Posting & checking with AI…'
-                                : 'Posting…')
-                          : 'Post listing',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                ElevatedButton(
+                  onPressed: _sending ? null : _submit,
+                  child: Text(
+                    _sending
+                        ? (_verifyWithAi ? 'Checking your fish…' : 'Posting…')
+                        : 'Post',
                   ),
                 ),
               ],
@@ -317,32 +324,33 @@ class _CreateListingViewState extends State<CreateListingView> {
 
   Widget _photoBox() {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(26),
       child: Container(
-        height: 220,
-        decoration: BoxDecoration(
-          color: context.surfaceColor,
-          border: Border.all(color: context.borderColor),
-          borderRadius: BorderRadius.circular(16),
-        ),
+        height: 240,
+        color: context.surfaceColor,
         child: _photo == null
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.add_a_photo_outlined,
-                    size: 46,
-                    color: context.mutedText,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Add a clear photo of the whole raw fish',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: context.mutedText,
+            ? PressScale(
+                semanticLabel: 'Add a photo',
+                onTap: _sending ? null : () => _pick(ImageSource.camera),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconTile(
+                      Icons.add_a_photo_rounded,
+                      context.tealTone,
+                      size: 64,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 14),
+                    Text(
+                      'Photo of the whole fish',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.headingColor,
+                      ),
+                    ),
+                  ],
+                ),
               )
             : Stack(
                 fit: StackFit.expand,
@@ -356,12 +364,11 @@ class _CreateListingViewState extends State<CreateListingView> {
                   if (_sending && _verifyWithAi) const FishScanOverlay(),
                   if (!_sending)
                     Positioned(
-                      top: 8,
-                      left: 8,
-                      child: IconButton.filled(
+                      top: 12,
+                      left: 12,
+                      child: PhotoButton(
                         tooltip: 'Crop',
-                        style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                        icon: const Icon(Icons.crop_rounded, color: Colors.white, size: 18),
+                        icon: Icons.crop_rounded,
                         onPressed: _recrop,
                       ),
                     ),
@@ -371,147 +378,74 @@ class _CreateListingViewState extends State<CreateListingView> {
     );
   }
 
-  Widget _aiSwitch() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            context.accentColor.withValues(alpha: 0.16),
-            const Color(0xFF6A1B9A).withValues(alpha: 0.12),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.accentColor.withValues(alpha: 0.4)),
-      ),
-      child: SwitchListTile(
-        value: _verifyWithAi,
-        onChanged: _sending ? null : (v) => setState(() => _verifyWithAi = v),
-        secondary: Icon(
-          Icons.auto_awesome,
-          color: context.accentColor,
-          size: 30,
-        ),
-        title: Text(
-          'Verify freshness with Fish Fresh AI',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: context.headingColor,
-          ),
-        ),
-        subtitle: Text(
-          'Our AI scans your photo for species and freshness and adds an "AI Fresh" badge buyers trust.',
-          style: TextStyle(fontSize: 12, color: context.textColor),
-        ),
-      ),
-    );
-  }
+  Widget _aiSwitch() => _switchCard(
+    icon: Icons.verified_rounded,
+    tone: context.freshTone,
+    title: 'Check with AI',
+    text: 'Fresh fish gets a Fresh badge',
+    value: _verifyWithAi,
+    onChanged: _sending ? null : (v) => setState(() => _verifyWithAi = v),
+  );
 
-  Widget _topSwitch(SellerLimits lim) {
-    final available = lim.canAddTop;
-    return Container(
-      decoration: BoxDecoration(
-        color: goldColor.withValues(alpha: context.isDark ? 0.18 : 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: goldColor.withValues(alpha: 0.5)),
-      ),
-      child: SwitchListTile(
-        value: _top && available,
-        onChanged: _sending || !available
-            ? null
-            : (v) => setState(() => _top = v),
-        secondary: const Icon(Icons.star, color: goldColor, size: 30),
-        title: Text(
-          'Make this a Top listing',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: context.textColor,
+  Widget _topSwitch(SellerLimits lim) => _switchCard(
+    icon: Icons.star_rounded,
+    tone: context.amberTone,
+    title: 'Show at the top',
+    text: lim.canAddTop
+        ? '${lim.top} of ${lim.maxTop} used'
+        : 'Both used. Remove Top from another fish first.',
+    value: _top && lim.canAddTop,
+    onChanged: _sending || !lim.canAddTop
+        ? null
+        : (v) => setState(() => _top = v),
+  );
+
+  Widget _switchCard({
+    required IconData icon,
+    required Tone tone,
+    required String title,
+    required String text,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) => SoftCard(
+    onTap: onChanged == null ? null : () => onChanged(!value),
+    child: Row(
+      children: [
+        IconTile(icon, tone, size: 44),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                ),
+              ),
+              Text(
+                text,
+                style: TextStyle(fontSize: 13, color: context.mutedText),
+              ),
+            ],
           ),
         ),
-        subtitle: Text(
-          available
-              ? 'Shown first in the market with a Top badge. ${lim.top} of ${lim.maxTop} used.'
-              : 'You are using both Top listings. Remove Top from one in My Shop & Listings first.',
-          style: TextStyle(fontSize: 12, color: context.mutedText),
-        ),
-      ),
-    );
-  }
+        Switch(value: value, onChanged: onChanged),
+      ],
+    ),
+  );
 
   Widget _plan(bool premium) {
     final lim = _mine?.limits;
-    final text = premium
-        ? 'Premium: unlimited listings, each live 7 days, and up to 2 Top listings.'
-        : 'Free: ${lim == null ? '' : '${lim.active} of '}3 active listings, each live 3 days. '
-              'Premium shops get unlimited listings, 7 days, and 2 Top listings.';
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          premium ? Icons.workspace_premium : Icons.info_outline,
-          size: 18,
-          color: premium ? goldColor : context.mutedText,
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: context.mutedText),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Who the listing is posted as: the approved shop's details (not editable here).
-  Widget _shopInfo(MarketShop shop) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.surfaceColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.borderColor),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: context.accentColor.withValues(alpha: 0.15),
-            child: Icon(Icons.storefront, color: context.accentColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Listing as ${shop.name}',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: context.textColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const VerifiedShopIcon(),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${shop.area}, ${shop.city} · ${shop.phone}${shop.whatsapp ? ' · WhatsApp' : ''}',
-                  style: TextStyle(fontSize: 12, color: context.mutedText),
-                ),
-                Text(
-                  'Buyers contact your shop with these details.',
-                  style: TextStyle(fontSize: 11, color: context.mutedText),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return Text(
+      premium
+          ? 'Stays up for ${lim?.listingDays ?? 7} days.'
+          : 'Stays up for ${lim?.listingDays ?? 3} days. '
+                '${lim?.active ?? 0} of ${lim?.maxActive ?? 3} free listings used.',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 13, color: context.mutedText),
     );
   }
 
@@ -550,9 +484,8 @@ class _CreateListingViewState extends State<CreateListingView> {
     ) = switch (shop?.status) {
       null => (
         Icons.add_business,
-        'Open a shop to start selling',
-        'On Fish Fresh only approved fish shops can list fish. Apply with your shop details '
-            'and CNIC. Once an admin approves your shop, you can post fish right away.',
+        'Open a shop first',
+        'We check every shop before it can sell.',
         FilledButton.icon(
           onPressed: openApply,
           icon: const Icon(Icons.storefront),
@@ -561,8 +494,8 @@ class _CreateListingViewState extends State<CreateListingView> {
       ),
       'pending' => (
         Icons.hourglass_top,
-        '${shop!.name} is waiting for approval',
-        'An admin is reviewing your shop. You can post fish as soon as it is approved.',
+        'Waiting for approval',
+        'We are checking ${shop!.name}. You can sell once it is approved.',
         OutlinedButton.icon(
           onPressed: _checkShop,
           icon: const Icon(Icons.refresh),
@@ -571,9 +504,9 @@ class _CreateListingViewState extends State<CreateListingView> {
       ),
       'rejected' => (
         Icons.cancel_outlined,
-        'Your shop was not approved',
+        'Not approved',
         shop!.rejectReason.isEmpty
-            ? 'Update your shop details and apply again.'
+            ? 'Update your details and apply again.'
             : 'Reason: ${shop.rejectReason}\nUpdate your details and apply again.',
         FilledButton(onPressed: openApply, child: const Text('Apply again')),
       ),
@@ -581,7 +514,7 @@ class _CreateListingViewState extends State<CreateListingView> {
         Icons.pause_circle_outline,
         '${shop!.name} is suspended',
         shop.rejectReason.isEmpty
-            ? 'Your shop cannot list fish right now. Please contact Fish Fresh support.'
+            ? 'Please contact support.'
             : 'Reason: ${shop.rejectReason}',
         null,
       ),

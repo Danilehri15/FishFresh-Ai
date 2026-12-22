@@ -22,8 +22,8 @@ Widget buildGoogleButton({
         backgroundColor: bg,
         foregroundColor: fg,
         side: BorderSide(color: border, width: 1.2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        elevation: 0,
       ),
       child: isLoading
           ? const SizedBox(

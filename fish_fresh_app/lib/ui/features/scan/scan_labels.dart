@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+
+import '../../../data/models/scan_result.dart';
+import '../../core/theme.dart';
+
+/// Short, plain words for a scan, shared by Home, Account and the report.
+enum Verdict { fresh, eatSoon, spoiled }
+
+Verdict verdictOf(ScanResponse scan) {
+  if (!(scan.freshness?.isFresh ?? false)) return Verdict.spoiled;
+  return (scan.shelfLife?.refrigeratedHours ?? 0) > 72
+      ? Verdict.fresh
+      : Verdict.eatSoon;
+}
+
+extension VerdictLook on Verdict {
+  String get label => switch (this) {
+    Verdict.fresh => 'Fresh',
+    Verdict.eatSoon => 'Eat soon',
+    Verdict.spoiled => 'Spoiled',
+  };
+
+  IconData get icon => switch (this) {
+    Verdict.fresh => Icons.check_circle_rounded,
+    Verdict.eatSoon => Icons.schedule_rounded,
+    Verdict.spoiled => Icons.do_not_disturb_on_rounded,
+  };
+
+  Tone tone(BuildContext context) => switch (this) {
+    Verdict.fresh => context.freshTone,
+    Verdict.eatSoon => context.amberTone,
+    Verdict.spoiled => context.redTone,
+  };
+}
+
+/// 168 -> (7, 'days'), 18 -> (18, 'hours')
+(int, String) timeParts(int hours) {
+  if (hours >= 36) {
+    final days = (hours / 24).round();
+    return (days, days == 1 ? 'day' : 'days');
+  }
+  return (hours, hours == 1 ? 'hour' : 'hours');
+}
+
+/// "Fresh, 5 days left". Counts from when the fish was scanned, so an old
+/// scan never claims the fish is still good.
+String scanSummary(ScanResponse scan) {
+  final verdict = verdictOf(scan);
+  if (verdict == Verdict.spoiled) return 'Spoiled';
+  final passed = DateTime.now().difference(scan.scannedAt).inHours;
+  final left = (scan.shelfLife?.refrigeratedHours ?? 0) - passed;
+  if (left <= 0) return '${verdict.label} when scanned';
+  final (n, unit) = timeParts(left);
+  return '${verdict.label}, $n $unit left';
+}
+
+/// "Today", "Yesterday", "3 days ago", "12 Dec"
+String scanDay(DateTime t) {
+  final now = DateTime.now();
+  final days = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (days <= 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return '$days days ago';
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${t.day} ${months[t.month - 1]}';
+}

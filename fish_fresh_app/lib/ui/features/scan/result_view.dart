@@ -1,498 +1,82 @@
-import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../../data/models/scan_result.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import '../chatbot/chatbot_view.dart';
+import 'scan_labels.dart';
 
+/// The scan report: the photo on top, then the answer in a few words.
 class ResultView extends StatelessWidget {
   final ScanResponse result;
-  final Uint8List? imageBytes;
+  final Uint8List? imageBytes; // null for scans opened from the history
 
   const ResultView({super.key, required this.result, this.imageBytes});
 
+  static const double _photoHeight = 320;
+  static const double _overlap = 32;
+
   @override
   Widget build(BuildContext context) {
-    // 1. Handle Non-Fish Rejection
-    if (!result.isFish || result.status == 'REJECTED') {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Scan Result')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 36,
-                      backgroundColor: context.isDark
-                          ? AppTheme.spoiledRed.withValues(alpha: 0.2)
-                          : const Color(0xFFFFEBEE),
-                      child: const Icon(
-                        Icons.cancel,
-                        color: AppTheme.spoiledRed,
-                        size: 48,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Non-Fish Image Detected',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.spoiledRed,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    // The app's own wording, so an older server can't show
-                    // outdated advice (e.g. "eye, or gills").
-                    Text(
-                      'No clear fish detected in this image. Please upload a clear, '
-                      'close-up photo of a whole raw fish.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: context.textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Try Another Image'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final sp = result.species!;
-    final fr = result.freshness!;
-    final sh = result.shelfLife!;
-    final mp = result.marketPrice;
-    final isFresh = fr.isFresh;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('AI Analysis Report')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final rejected =
+        !result.isFish ||
+        result.status == 'REJECTED' ||
+        result.species == null ||
+        result.freshness == null;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, // white status bar icons on the photo
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
           children: [
-            // Thumbnail & Status Badge Header
-            Row(
-              children: [
-                if (imageBytes != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(
-                      imageBytes!,
-                      width: 70,
-                      height: 70,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        width: 70,
-                        height: 70,
-                        color: context.subtleFill,
-                        child: Icon(Icons.set_meal, color: context.mutedText),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sp.shownName,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: context.headingColor,
-                        ),
-                      ),
-                      Text(
-                        sp.isUnknownSpecies
-                            ? 'Closest match: ${sp.displayName} (${sp.confidencePercent.toStringAsFixed(0)}%)'
-                            : '${sp.localName} • ${sp.scientificName}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.mutedText,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              (isFresh
-                                      ? AppTheme.freshGreen
-                                      : AppTheme.spoiledRed)
-                                  .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${fr.status.toUpperCase()} (${fr.qualityGrade})',
-                          style: TextStyle(
-                            color: isFresh
-                                ? AppTheme.freshGreen
-                                : AppTheme.spoiledRed,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // Possibly a species the model was never trained on
-            if (sp.isUnknownSpecies)
-              Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.warningOrange.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppTheme.warningOrange.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            Positioned.fill(
+              child: SingleChildScrollView(
+                child: Stack(
                   children: [
-                    Icon(
-                      Icons.help_outline,
-                      color: AppTheme.warningOrange,
-                      size: 20,
+                    SizedBox(
+                      height: _photoHeight,
+                      width: double.infinity,
+                      child: _photo(context),
                     ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Not sure about the species. This fish may not be one of the 8 species '
-                        'we support, so the names below are only the closest guesses. '
-                        'The freshness result is still valid.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.warningOrange,
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(
+                        top: _photoHeight - _overlap,
+                      ),
+                      constraints: BoxConstraints(
+                        minHeight:
+                            MediaQuery.of(context).size.height -
+                            _photoHeight +
+                            _overlap,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(32),
                         ),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(18, 24, 18, 24),
+                      child: SafeArea(
+                        top: false,
+                        child: MaxWidth(
+                          child: rejected ? _noFish(context) : _report(context),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: MediaQuery.of(context).padding.top + 12,
+                      left: 12,
+                      child: PhotoButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.maybePop(context),
                       ),
                     ),
                   ],
                 ),
-              )
-            // Low confidence warning
-            else if (sp.isUncertain)
-              Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.warningOrange.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppTheme.warningOrange.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: const [
-                    Icon(
-                      Icons.warning_amber,
-                      color: AppTheme.warningOrange,
-                      size: 20,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Low Confidence (<65%): Image lighting or angle is ambiguous. Results may be approximate.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.warningOrange,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-            // 1. SPECIES IDENTIFICATION CARD
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '1. Species Identification',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${sp.confidencePercent.toStringAsFixed(1)}% AI Conf.',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: context.accentColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(
-                      value: sp.confidencePercent / 100,
-                      backgroundColor: context.subtleFill,
-                      color: AppTheme.primaryTeal,
-                      minHeight: 8,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      sp.isUnknownSpecies
-                          ? 'Closest guesses (not confirmed):'
-                          : 'Top Candidates Considered:',
-                      style: TextStyle(fontSize: 12, color: context.mutedText),
-                    ),
-                    const SizedBox(height: 6),
-                    ...sp.topPredictions.map(
-                      (top) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '• ${top.displayName}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            Text(
-                              '${top.confidence.toStringAsFixed(1)}%',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // 2. SHELF-LIFE & FRESHNESS CARD WITH CIRCLE BAR GAUGE
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '2. Multi-Organ Freshness & Shelf-Life',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                (isFresh
-                                        ? AppTheme.freshGreen
-                                        : AppTheme.spoiledRed)
-                                    .withAlpha(30),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            fr.qualityGrade,
-                            style: TextStyle(
-                              color: isFresh
-                                  ? AppTheme.freshGreen
-                                  : AppTheme.spoiledRed,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Circle Gauge + Shelf Life Dials
-                    Row(
-                      children: [
-                        // Freshness Circular Progress Bar Gauge
-                        FreshnessCircleGauge(
-                          percentage: fr.confidencePercent,
-                          probability: fr.freshnessProbability,
-                          isFresh: isFresh,
-                          statusLabel: fr.status,
-                        ),
-
-                        const SizedBox(width: 16),
-
-                        // Shelf-Life Dials Column
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _DialBox(
-                                title: 'Chilled (0-4°C on Ice)',
-                                value: isFresh
-                                    ? '${sh.refrigeratedHours}h'
-                                    : '0h',
-                                subtitle: isFresh
-                                    ? '~${sh.refrigeratedDays} days shelf-life'
-                                    : 'Expired / Unsafe',
-                                color: isFresh
-                                    ? AppTheme.freshGreen
-                                    : AppTheme.spoiledRed,
-                              ),
-                              const SizedBox(height: 8),
-                              _DialBox(
-                                title: 'Ambient (20-25°C Room Temp)',
-                                value: isFresh ? '${sh.ambientHours}h' : '0h',
-                                subtitle: isFresh
-                                    ? 'Cook today'
-                                    : 'Do not consume',
-                                color: isFresh
-                                    ? AppTheme.accentCyan
-                                    : AppTheme.spoiledRed,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 14),
-                    Text(
-                      sh.recommendation,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.mutedText,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // 3. MODULE 6.4 LIVE MARKET PRICE CHECK
-            if (mp != null)
-              Card(
-                color: context.isDark
-                    ? AppTheme.freshGreen.withValues(alpha: 0.12)
-                    : const Color(0xFFF0FDF4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: Colors.green.withValues(alpha: 0.3)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '3. Market Fair Price Cross-Check',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: AppTheme.freshGreen,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            mp.fairPriceRangePkr,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: AppTheme.freshGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        mp.advice,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.textColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 16),
-
-            // 4. ASK CHATBOT BUTTON (Module 6.5)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryDark,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: Text(
-                  sp.isUnknownSpecies
-                      ? 'Ask AI Fishery Assistant about this fish'
-                      : 'Ask AI Fishery Assistant about ${sp.displayName}',
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ChatbotView(
-                        initialQuery: sp.isUnknownSpecies
-                            ? 'How do I store and cook a fresh fish safely, and how can I tell which species it is?'
-                            : 'How to cook fresh ${sp.displayName} and what are the best storage tips?',
-                      ),
-                    ),
-                  );
-                },
               ),
             ),
           ],
@@ -500,130 +84,551 @@ class ResultView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _photo(BuildContext context) {
+    final sp = result.species;
+    final species = sp == null || sp.isUnknownSpecies
+        ? null
+        : sp.predictedSpecies;
+    final Widget picture;
+    if (imageBytes != null) {
+      Widget fallback(_, __, ___) => const ColoredBox(color: Color(0xFF05606B));
+      picture = Stack(
+        fit: StackFit.expand,
+        children: [
+          // A blurred copy fills the sides on wide screens.
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Image.memory(
+              imageBytes!,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: fallback,
+            ),
+          ),
+          Image.memory(
+            imageBytes!,
+            fit: MediaQuery.of(context).size.width > 640
+                ? BoxFit.contain
+                : BoxFit.cover,
+            gaplessPlayback: true,
+            semanticLabel: 'Your photo',
+            errorBuilder: fallback,
+          ),
+        ],
+      );
+    } else if (hasSpeciesPhoto(species)) {
+      picture = SpeciesPhoto(species, radius: 0);
+    } else {
+      picture = DecoratedBox(
+        decoration: const BoxDecoration(gradient: heroGradient),
+        child: Center(
+          child: Image.asset('assets/branding/hero_fish.png', width: 190),
+        ),
+      );
+    }
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          picture,
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.center,
+                colors: [Color(0x73000000), Color(0x00000000)],
+              ),
+            ),
+          ),
+          if (imageBytes == null && species != null)
+            const Positioned(
+              right: 14,
+              bottom: _overlap + 12,
+              child: Pill(
+                'Example photo',
+                Tone(Colors.white, Color(0x8C000000)),
+                fontSize: 12,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _noFish(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Rise(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Pill(
+            'No fish found',
+            context.redTone,
+            icon: Icons.search_off_rounded,
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+      Rise(
+        index: 1,
+        child: Text(
+          'We could not see a fish',
+          style: TextStyle(
+            fontSize: 25,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+            color: context.headingColor,
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Rise(
+        index: 2,
+        child: Text(
+          'Take a close, clear photo of the whole fish.',
+          style: TextStyle(fontSize: 15, color: context.mutedText),
+        ),
+      ),
+      const SizedBox(height: 26),
+      Rise(
+        index: 3,
+        child: ElevatedButton.icon(
+          onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(Icons.photo_camera_rounded),
+          label: const Text('Try again'),
+        ),
+      ),
+    ],
+  );
+
+  Widget _report(BuildContext context) {
+    final sp = result.species!;
+    final fr = result.freshness!;
+    final sh = result.shelfLife;
+    final mp = result.marketPrice;
+    final verdict = verdictOf(result);
+    final tone = verdict.tone(context);
+    final spoiled = verdict == Verdict.spoiled;
+    final unknown = sp.isUnknownSpecies;
+    final old = DateTime.now().difference(result.scannedAt).inHours >= 24;
+    final name = sp.isUnknownSpecies
+        ? 'Unknown fish'
+        : fishName(sp.predictedSpecies, sp.displayName);
+    final local = sp.localName == 'N/A' ? '' : sp.localName;
+
+    var i = 0;
+    Widget block(Widget child, {double gap = 12}) => Padding(
+      padding: EdgeInsets.only(bottom: gap),
+      child: Rise(index: i++, child: child),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        block(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontSize: 26,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        color: context.headingColor,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        if (!unknown && local.isNotEmpty && local != name)
+                          local,
+                        if (old)
+                          'scanned ${scanDay(result.scannedAt).toLowerCase()}',
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 14, color: context.mutedText),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Pill(verdict.label, tone, icon: verdict.icon, fontSize: 15),
+            ],
+          ),
+          gap: 18,
+        ),
+        if (unknown)
+          block(
+            _Note(
+              icon: Icons.help_rounded,
+              tone: context.amberTone,
+              text:
+                  "We don't know this fish yet. We still checked if it is fresh.",
+            ),
+          )
+        else if (sp.isUncertain)
+          block(
+            _Note(
+              icon: Icons.photo_camera_rounded,
+              tone: context.amberTone,
+              text: 'Not fully sure about the name. Try a clearer photo.',
+            ),
+          ),
+        if (spoiled)
+          block(
+            _Note(
+              icon: Icons.no_meals_rounded,
+              tone: context.redTone,
+              text: 'Do not eat this fish.',
+            ),
+          )
+        else if (sh != null)
+          block(
+            Row(
+              children: [
+                Expanded(
+                  child: _TimeTile(
+                    icon: Icons.ac_unit_rounded,
+                    tone: context.blueTone,
+                    hours: sh.refrigeratedHours,
+                    where: 'in the fridge',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _TimeTile(
+                    icon: Icons.thermostat_rounded,
+                    tone: context.amberTone,
+                    hours: sh.ambientHours,
+                    where: 'outside',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        // A price for a fish we could not name would be a guess.
+        if (mp != null && !unknown && !spoiled) block(_PriceCard(mp)),
+        block(
+          MoreDetails(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DetailRow(
+                  'Freshness',
+                  '${(fr.freshnessProbability * 100).round()}%',
+                ),
+                DetailRow('Quality', fr.qualityGrade),
+                if (!unknown) ...[
+                  DetailRow(
+                    'Sure about the name',
+                    '${sp.confidencePercent.round()}%',
+                  ),
+                  if (sp.scientificName != 'N/A')
+                    DetailRow('Scientific name', sp.scientificName),
+                ],
+                if (sp.topPredictions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    unknown ? 'Looks closest to' : 'Also compared with',
+                    style: TextStyle(fontSize: 13, color: context.mutedText),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final p
+                      in unknown
+                          ? sp.topPredictions
+                          : sp.topPredictions.where(
+                              (p) => p.displayName != sp.displayName,
+                            ))
+                    _GuessBar(p),
+                ],
+                if (sh != null && sh.recommendation.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    sh.recommendation,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      color: context.mutedText,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          gap: 20,
+        ),
+        block(
+          spoiled
+              ? ElevatedButton.icon(
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.photo_camera_rounded),
+                  label: const Text('Scan another fish'),
+                )
+              : ElevatedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChatbotView(
+                        initialQuery: unknown
+                            ? 'How do I store and cook a fresh fish safely?'
+                            : 'How do I cook fresh $name, and how do I store it?',
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.restaurant_rounded),
+                  label: const Text('How do I cook it?'),
+                ),
+          gap: 0,
+        ),
+      ],
+    );
+  }
 }
 
-class _DialBox extends StatelessWidget {
-  final String title;
-  final String value;
-  final String subtitle;
-  final Color color;
+const heroGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF0B9C8A), Color(0xFF05606B)],
+);
 
-  const _DialBox({
-    required this.title,
-    required this.value,
-    required this.subtitle,
-    required this.color,
+class _Note extends StatelessWidget {
+  final IconData icon;
+  final Tone tone;
+  final String text;
+  const _Note({required this.icon, required this.tone, required this.text});
+
+  @override
+  Widget build(BuildContext context) => SoftCard(
+    color: tone.bg,
+    child: Row(
+      children: [
+        Icon(icon, color: tone.fg, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: tone.fg,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// "7 days in the fridge"; the number counts up when it appears.
+class _TimeTile extends StatelessWidget {
+  final IconData icon;
+  final Tone tone;
+  final int hours;
+  final String where;
+  const _TimeTile({
+    required this.icon,
+    required this.tone,
+    required this.hours,
+    required this.where,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withAlpha(20),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withAlpha(50)),
-      ),
+    final (n, unit) = timeParts(hours);
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 10,
-              color: context.mutedText,
-              fontWeight: FontWeight.bold,
+          IconTile(icon, tone),
+          const SizedBox(height: 14),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: n.toDouble()),
+            duration: MediaQuery.of(context).disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, _) => Text(
+              '${v.round()} $unit',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+                color: context.headingColor,
+              ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
+            where,
+            style: TextStyle(fontSize: 13.5, color: context.mutedText),
           ),
-          Text(subtitle, style: TextStyle(fontSize: 11, color: color)),
         ],
       ),
     );
   }
 }
 
-class FreshnessCircleGauge extends StatelessWidget {
-  final double percentage;
-  final double probability;
-  final bool isFresh;
-  final String statusLabel;
-
-  const FreshnessCircleGauge({
-    super.key,
-    required this.percentage,
-    required this.probability,
-    required this.isFresh,
-    required this.statusLabel,
-  });
+class _PriceCard extends StatelessWidget {
+  final MarketPriceComparison price;
+  const _PriceCard(this.price);
 
   @override
   Widget build(BuildContext context) {
-    final Color mainColor = isFresh ? AppTheme.freshGreen : AppTheme.spoiledRed;
-
-    return Container(
-      width: 125,
-      height: 125,
-      decoration: BoxDecoration(
-        color: mainColor.withAlpha(15),
-        shape: BoxShape.circle,
-      ),
-      child: Stack(
-        alignment: Alignment.center,
+    // "Rs. 450 - 650 / kg" -> 450, 650
+    final n = RegExp(r'\d[\d,]*')
+        .allMatches(price.fairPriceRangePkr)
+        .map((m) => double.parse(m[0]!.replaceAll(',', '')))
+        .toList();
+    final hasRange = n.length >= 2 && n[1] > n[0];
+    final rate = price.standardMarketRatePkr;
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Circular Progress Indicator Ring
-          SizedBox(
-            width: 115,
-            height: 115,
-            child: CircularProgressIndicator(
-              value: (probability.clamp(0.0, 1.0)),
-              strokeWidth: 9,
-              strokeCap: StrokeCap.round,
-              valueColor: AlwaysStoppedAnimation<Color>(mainColor),
-              backgroundColor: mainColor.withAlpha(35),
-            ),
-          ),
-
-          // Percentage Text & Status Label inside Circle
-          Column(
-            mainAxisSize: MainAxisSize.min,
+          Row(
             children: [
-              Icon(
-                isFresh ? Icons.check_circle : Icons.cancel,
-                color: mainColor,
-                size: 20,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${percentage.toStringAsFixed(1)}%',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: mainColor,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              Text(
-                statusLabel.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: mainColor,
-                  letterSpacing: 0.5,
+              IconTile(Icons.sell_rounded, context.freshTone),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Fair price',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: context.mutedText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasRange
+                          ? 'Rs ${n[0].round()} – ${n[1].round()} / kg'
+                          : price.fairPriceRangePkr,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: context.headingColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
+          if (hasRange && rate > 0) ...[
+            const SizedBox(height: 16),
+            _RangeBar(
+              position: ((rate - n[0]) / (n[1] - n[0])).clamp(0.0, 1.0),
+              tone: context.freshTone,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Usual price: Rs ${rate.round()}',
+              style: TextStyle(fontSize: 12.5, color: context.mutedText),
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+class _RangeBar extends StatelessWidget {
+  final double position;
+  final Tone tone;
+  const _RangeBar({required this.position, required this.tone});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 18,
+    child: LayoutBuilder(
+      builder: (_, box) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Container(
+            height: 8,
+            decoration: BoxDecoration(
+              color: tone.bg,
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: position),
+            duration: MediaQuery.of(context).disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, child) => Transform.translate(
+              offset: Offset(v * (box.maxWidth - 18), 0),
+              child: child,
+            ),
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: tone.fg,
+                shape: BoxShape.circle,
+                border: Border.all(color: context.surfaceColor, width: 3),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _GuessBar extends StatelessWidget {
+  final TopPrediction guess;
+  const _GuessBar(this.guess);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        SpeciesPhoto(guess.species, size: 30, radius: 9),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            fishName(guess.species, guess.displayName),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13.5, color: context.textColor),
+          ),
+        ),
+        SizedBox(
+          width: 90,
+          child: LinearProgressIndicator(
+            value: (guess.confidence / 100).clamp(0.0, 1.0),
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            '${guess.confidence.round()}%',
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: context.mutedText,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

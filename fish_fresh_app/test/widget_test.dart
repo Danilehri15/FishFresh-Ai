@@ -20,6 +20,6 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('FishFresh AI'), findsWidgets);
+    expect(find.text('Is your\nfish fresh?'), findsWidgets);
   });
 }

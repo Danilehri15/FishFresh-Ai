@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'data/repositories/app_provider.dart';
 import 'ui/core/theme.dart';
 import 'ui/core/floating_nav_bar.dart';
 import 'ui/core/theme_controller.dart';
+import 'ui/core/ui_kit.dart';
 import 'ui/features/home/home_view.dart';
 import 'ui/features/account/account_view.dart';
 import 'ui/features/heatmap/heatmap_view.dart';
 import 'ui/features/marketplace/marketplace_view.dart';
 import 'ui/features/chatbot/chatbot_view.dart';
 import 'ui/features/catalog/catalog_view.dart';
+import 'ui/features/scan/result_view.dart' show heroGradient;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +39,13 @@ class FishFreshApp extends StatelessWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: context.watch<ThemeController>().mode,
       themeAnimationDuration: const Duration(milliseconds: 400),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // status bar icons that show on the light / dark background
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: child!,
+      ),
       home: const MainNavigationShell(),
     );
   }
@@ -63,37 +73,30 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: FadeIndexedStack(index: _currentIndex, children: _screens),
-      floatingActionButton: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const LinearGradient(
-            colors: [Color(0xFF1A237E), Color(0xFF6A1B9A)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF6A1B9A).withAlpha(100),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+      floatingActionButton: PressScale(
+        semanticLabel: 'Ask the fish helper',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ChatbotView()),
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ChatbotView()),
-              );
-            },
-            child: const Center(
-              child: Icon(Icons.smart_toy, color: Colors.white, size: 26),
-            ),
+        child: Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(21),
+            gradient: heroGradient,
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF05606B).withValues(alpha: 0.32),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.smart_toy_rounded,
+            color: Colors.white,
+            size: 27,
           ),
         ),
       ),
@@ -107,7 +110,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             Icons.person_rounded,
             'Account',
           ),
-          FloatingNavItem(Icons.map_outlined, Icons.map_rounded, 'Heatmap'),
+          FloatingNavItem(Icons.map_outlined, Icons.map_rounded, 'Map'),
           FloatingNavItem(
             Icons.storefront_outlined,
             Icons.storefront_rounded,

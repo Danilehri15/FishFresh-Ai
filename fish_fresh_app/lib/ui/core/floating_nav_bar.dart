@@ -62,10 +62,10 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
 
     final barColor = dark ? AppTheme.darkCard : Colors.white;
     final highlight = dark
-        ? Colors.white.withValues(alpha: 0.10)
-        : const Color(0xFFE9EFEE);
-    final selectedColor = dark ? Colors.white : const Color(0xFF111111);
-    final idleColor = dark ? AppTheme.darkMuted : const Color(0xFF3A3A3A);
+        ? const Color(0xFF1B3B36)
+        : const Color(0xFFDDF1EC);
+    final selectedColor = context.accentColor;
+    final idleColor = context.mutedText;
     final n = widget.items.length;
     final sel = widget.selectedIndex;
 
@@ -163,8 +163,8 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                     ),
                     // little label popup above the selected tab
                     Positioned(
-                      left: sel * w,
-                      width: w,
+                      left: sel * w - 30,
+                      width: w + 60, // wider than the tab, so names fit
                       top: -40,
                       child: IgnorePointer(
                         child: Center(

@@ -28,9 +28,9 @@ class ThemeToggleButton extends StatelessWidget {
         ),
         child: isDark
             ? const Icon(Icons.wb_sunny_rounded,
-                key: ValueKey('sun'), color: Color(0xFFFFD54F))
+                key: ValueKey('sun'), color: Color(0xFFF3C35C))
             : const Icon(Icons.dark_mode_rounded,
-                key: ValueKey('moon'), color: Colors.white),
+                key: ValueKey('moon'), color: Color(0xFF5B756F)),
       ),
     );
   }

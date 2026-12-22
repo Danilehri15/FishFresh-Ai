@@ -11,6 +11,7 @@ import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import 'market_widgets.dart';
 import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
@@ -96,12 +97,12 @@ class _ShopApplyViewState extends State<ShopApplyView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.camera_alt),
+              leading: const Icon(Icons.photo_camera_rounded),
               title: const Text('Take a photo'),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library),
+              leading: const Icon(Icons.photo_library_rounded),
               title: const Text('Choose from gallery'),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
@@ -136,7 +137,11 @@ class _ShopApplyViewState extends State<ShopApplyView> {
       });
     } catch (e) {
       if (mounted) {
-        showTopToast(context, 'Could not open photo: $e', kind: ToastKind.error);
+        showTopToast(
+          context,
+          'Could not open photo: $e',
+          kind: ToastKind.error,
+        );
       }
     }
   }
@@ -178,11 +183,13 @@ class _ShopApplyViewState extends State<ShopApplyView> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          icon: Icon(Icons.hourglass_top, size: 40, color: ctx.accentColor),
-          title: const Text('Application sent'),
-          content: const Text(
-            'An admin will review your shop. Once approved it gets its own page, an "Approved shop" badge and a pin on the Heatmap.',
+          icon: Icon(
+            Icons.check_circle_rounded,
+            size: 48,
+            color: ctx.freshTone.fg,
           ),
+          title: const Text('Application sent'),
+          content: const Text('We will check your shop soon.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -208,9 +215,7 @@ class _ShopApplyViewState extends State<ShopApplyView> {
         (v ?? '').trim().length < 2 ? 'Required' : null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.existing == null ? 'Open a Shop' : 'Shop Application',
-        ),
+        title: Text(widget.existing == null ? 'Open a shop' : 'My application'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -218,127 +223,119 @@ class _ShopApplyViewState extends State<ShopApplyView> {
           child: Form(
             key: _form,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
               children: [
-                Text(
-                  'Shop details',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: context.headingColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _name,
-                  decoration: const InputDecoration(
-                    labelText: 'Shop name',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      (v ?? '').trim().length < 3 ? 'At least 3 letters' : null,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _city,
+                SoftCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      TextFormField(
+                        controller: _name,
                         decoration: const InputDecoration(
-                          labelText: 'City',
-                          border: OutlineInputBorder(),
+                          labelText: 'Shop name',
                         ),
-                        items: [
-                          for (final c in marketCities)
-                            DropdownMenuItem(value: c, child: Text(c)),
+                        validator: (v) => (v ?? '').trim().length < 3
+                            ? 'At least 3 letters'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _city,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'City',
+                              ),
+                              items: [
+                                for (final c in marketCities)
+                                  DropdownMenuItem(value: c, child: Text(c)),
+                              ],
+                              onChanged: (v) {
+                                setState(() => _city = v!);
+                                _map.move(cityCenters[v]!, 12);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _area,
+                              decoration: const InputDecoration(
+                                labelText: 'Area',
+                                hintText: 'G-9 Markaz',
+                              ),
+                              validator: required,
+                            ),
+                          ),
                         ],
-                        onChanged: (v) {
-                          setState(() => _city = v!);
-                          _map.move(cityCenters[v]!, 12);
-                        },
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _area,
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _address,
                         decoration: const InputDecoration(
-                          labelText: 'Area / market',
-                          hintText: 'G-9 Markaz',
-                          border: OutlineInputBorder(),
+                          labelText: 'Address (optional)',
                         ),
-                        validator: required,
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _address,
-                  decoration: const InputDecoration(
-                    labelText: 'Address (optional)',
-                    border: OutlineInputBorder(),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone',
+                          hintText: '0300 1234567',
+                        ),
+                        validator: (v) =>
+                            RegExp(
+                              r'^\+?[0-9][0-9 \-]{8,16}$',
+                            ).hasMatch((v ?? '').trim())
+                            ? null
+                            : 'Enter a valid number',
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _whatsapp,
+                        onChanged: (v) => setState(() => _whatsapp = v),
+                        title: const Text('WhatsApp on this number'),
+                      ),
+                      TextFormField(
+                        controller: _desc,
+                        maxLines: 2,
+                        maxLength: 300,
+                        buildCounter: hideCounter,
+                        decoration: const InputDecoration(
+                          labelText: 'About your shop (optional)',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Shop phone',
-                    hintText: '0300 1234567',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      RegExp(
-                        r'^\+?[0-9][0-9 \-]{8,16}$',
-                      ).hasMatch((v ?? '').trim())
-                      ? null
-                      : 'Enter a valid number',
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _whatsapp,
-                  onChanged: (v) => setState(() => _whatsapp = v),
-                  title: const Text('Customers can message on WhatsApp'),
-                ),
-                TextFormField(
-                  controller: _desc,
-                  maxLines: 2,
-                  maxLength: 300,
-                  decoration: const InputDecoration(
-                    labelText: 'About your shop (optional)',
-                    hintText: 'What you sell, delivery, opening hours…',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
                 _cnicSection(),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        'Shop location',
+                        'Tap your shop on the map',
                         style: TextStyle(
-                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                           color: context.headingColor,
                         ),
                       ),
                     ),
                     TextButton.icon(
                       onPressed: _useMyLocation,
-                      icon: const Icon(Icons.my_location, size: 18),
-                      label: const Text('Use my location'),
+                      icon: const Icon(Icons.my_location_rounded, size: 18),
+                      label: const Text('I am here'),
                     ),
                   ],
                 ),
-                Text(
-                  'Tap the map to place your shop pin.',
-                  style: TextStyle(fontSize: 12, color: context.mutedText),
-                ),
                 const SizedBox(height: 8),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(22),
                   child: SizedBox(
                     height: 260,
                     child: FlutterMap(
@@ -353,6 +350,9 @@ class _ShopApplyViewState extends State<ShopApplyView> {
                           urlTemplate:
                               'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                           userAgentPackageName: 'com.example.fish_fresh_app',
+                          tileBuilder: context.isDark
+                              ? darkModeTileBuilder
+                              : null,
                         ),
                         if (_pin != null)
                           MarkerLayer(
@@ -385,28 +385,9 @@ class _ShopApplyViewState extends State<ShopApplyView> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: _sending ? null : _submit,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.send),
-                    label: const Text(
-                      'Send for approval',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                ElevatedButton(
+                  onPressed: _sending ? null : _submit,
+                  child: Text(_sending ? 'Sending…' : 'Send'),
                 ),
               ],
             ),
@@ -418,38 +399,26 @@ class _ShopApplyViewState extends State<ShopApplyView> {
 
   Widget _cnicSection() {
     final keepOnFile = !_isFirstApplication;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.surfaceColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.borderColor),
-      ),
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.badge_outlined, color: context.accentColor),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Owner verification: CNIC',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: context.headingColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
           Text(
-            keepOnFile
-                ? 'Your CNIC is already on file. Add new photos only if you want to replace them.'
-                : 'Required to open a shop. Add the front first, then the back.',
-            style: TextStyle(fontSize: 12, color: context.textColor),
+            'Your CNIC',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: context.headingColor,
+            ),
           ),
+          if (keepOnFile) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Already saved. Add new photos only to replace it.',
+              style: TextStyle(fontSize: 13.5, color: context.mutedText),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -472,9 +441,8 @@ class _ShopApplyViewState extends State<ShopApplyView> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Stored encrypted and visible only to Fish Fresh admins, to verify shop owners. '
-                  'Never shown to buyers. Deleted with your account.',
-                  style: TextStyle(fontSize: 11, color: context.mutedText),
+                  'Encrypted. Only admins can see it, never buyers.',
+                  style: TextStyle(fontSize: 13, color: context.mutedText),
                 ),
               ),
             ],
@@ -486,22 +454,22 @@ class _ShopApplyViewState extends State<ShopApplyView> {
 
   Widget _cnicTile({required bool front, required bool enabled}) {
     final bytes = front ? _cnicFront : _cnicBack;
-    final label = front ? '1. Front side' : '2. Back side';
+    final label = front ? 'Front' : 'Back';
     final color = bytes != null
         ? freshColor(context)
         : (enabled ? context.accentColor : context.mutedText);
     return Opacity(
       opacity: enabled ? 1 : 0.5,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: enabled && !_sending ? () => _pickCnic(front) : null,
         child: Container(
           height: 120,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: context.subtleFill,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color, width: bytes != null ? 2 : 1),
+            borderRadius: BorderRadius.circular(18),
+            border: bytes != null ? Border.all(color: color, width: 2) : null,
           ),
           child: bytes != null
               ? Stack(
@@ -526,7 +494,7 @@ class _ShopApplyViewState extends State<ShopApplyView> {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                '$label · tap to change',
+                                label,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -557,7 +525,7 @@ class _ShopApplyViewState extends State<ShopApplyView> {
                       ),
                     ),
                     Text(
-                      enabled ? 'Tap to add' : 'Add the front first',
+                      enabled ? 'Add photo' : 'Add front first',
                       style: TextStyle(fontSize: 11, color: context.mutedText),
                     ),
                   ],

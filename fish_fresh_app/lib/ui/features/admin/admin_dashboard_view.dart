@@ -106,30 +106,30 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Admin Dashboard'),
+              const Text('Admin'),
               if (_api.adminEmail.isNotEmpty)
                 Text(_api.adminEmail,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: context.mutedText)),
             ],
           ),
           actions: [
             const ThemeToggleButton(),
             IconButton(
-                tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load),
+                tooltip: 'Refresh', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
             IconButton(
-                tooltip: 'Log out', icon: const Icon(Icons.logout), onPressed: _logout),
+                tooltip: 'Log out', icon: const Icon(Icons.logout_rounded), onPressed: _logout),
           ],
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.center,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
             tabs: [
-              Tab(icon: Icon(Icons.dashboard_outlined), text: 'Overview'),
-              Tab(icon: Icon(Icons.people_outline), text: 'Users'),
-              Tab(icon: Icon(Icons.receipt_long_outlined), text: 'Payments'),
-              Tab(icon: Icon(Icons.storefront_outlined), text: 'Market'),
+              Tab(text: 'Overview'),
+              Tab(text: 'Users'),
+              Tab(text: 'Payments'),
+              Tab(text: 'Market'),
             ],
           ),
         ),

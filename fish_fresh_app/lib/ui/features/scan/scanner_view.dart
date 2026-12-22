@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import 'fish_scan_overlay.dart';
 import 'result_view.dart';
 import '../../core/crop_loader.dart';
@@ -23,10 +24,6 @@ class _ScannerViewState extends State<ScannerView> {
   Uint8List? _selectedImageBytes;
   Uint8List? _originalBytes; // before cropping, so the user can crop again
   String _selectedFileName = '';
-  static const String _guide =
-      'Place the whole raw fish in the photo: clear, close-up, in good light, '
-      'with the entire fish inside the frame.';
-
   Future<void> _pickImage(ImageSource source) async {
     try {
       final XFile? file = await _picker.pickImage(
@@ -80,175 +77,251 @@ class _ScannerViewState extends State<ScannerView> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppStateProvider>();
+    final scanning = context.watch<AppStateProvider>().isScanning;
+    final hasPhoto = _selectedImageBytes != null;
+    final frame = (MediaQuery.of(context).size.height * 0.46).clamp(
+      280.0,
+      460.0,
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI Fish Scanner'),
-      ),
+      appBar: AppBar(title: const Text('Scan a fish')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            // 1. Organ Segmented Switcher removed as requested
-
-            const SizedBox(height: 12),
-
-            // 2. Guide Text
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.blue.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: Colors.blue, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _guide,
-                      style: TextStyle(fontSize: 12, color: context.textColor),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // 3. Viewfinder / Image Preview Box
-            Container(
-              height: 280,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: context.surfaceColor,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.primaryTeal.withValues(alpha: 0.3), width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: _selectedImageBytes != null
-                    ? Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Blurred copy fills the frame behind the photo...
-                          ImageFiltered(
-                            imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                            child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
-                          ),
-                          ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
-                          // ...and the whole photo is shown, never cropped.
-                          Image.memory(_selectedImageBytes!, fit: BoxFit.contain),
-                          if (state.isScanning)
-                            const FishScanOverlay()
-                          else ...[
-                            Positioned(
-                              top: 8,
-                              left: 8,
-                              child: IconButton.filled(
-                                tooltip: 'Crop',
-                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                                icon: const Icon(Icons.crop_rounded, color: Colors.white, size: 18),
-                                onPressed: _recrop,
-                              ),
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: IconButton.filled(
-                                tooltip: 'Remove photo',
-                                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                                icon: const Icon(Icons.close, color: Colors.white, size: 18),
-                                onPressed: () => setState(() {
-                                  _selectedImageBytes = null;
-                                  _originalBytes = null;
-                                }),
-                              ),
-                            ),
-                          ],
-                        ],
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_a_photo_outlined, size: 54, color: context.mutedText),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Take or upload a photo of a whole raw fish',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.bold, color: context.mutedText),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Supports JPG, PNG, WEBP',
-                            style: TextStyle(fontSize: 11, color: context.mutedText),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // 4. Capture Controls
-            Row(
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
+        child: SafeArea(
+          top: false,
+          child: MaxWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: BorderSide(color: context.accentColor),
+                Rise(
+                  child: Container(
+                    height: frame,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: context.surfaceColor,
+                      borderRadius: BorderRadius.circular(30),
                     ),
-                    icon: Icon(Icons.camera_alt, color: context.accentColor),
-                    label: Text('Camera', style: TextStyle(color: context.accentColor)),
-                    onPressed: () => _pickImage(ImageSource.camera),
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.of(context).disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 350),
+                      layoutBuilder: (current, previous) => Stack(
+                        fit: StackFit.expand,
+                        children: [...previous, ?current],
+                      ),
+                      child: hasPhoto ? _preview(scanning) : _emptyFrame(),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppTheme.accentCyan),
-                    ),
-                    icon: const Icon(Icons.photo_library, color: AppTheme.accentCyan),
-                    label: const Text('Gallery', style: TextStyle(color: AppTheme.accentCyan)),
-                    onPressed: () => _pickImage(ImageSource.gallery),
+                const SizedBox(height: 16),
+                if (hasPhoto) ...[
+                  ElevatedButton.icon(
+                    onPressed: scanning ? null : _runScan,
+                    icon: const Icon(Icons.auto_awesome_rounded),
+                    label: Text(scanning ? 'Checking your fish…' : 'Check my fish'),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: scanning
+                            ? null
+                            : () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                        label: const Text('Retake'),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: scanning
+                            ? null
+                            : () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined, size: 20),
+                        label: const Text('Gallery'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  Rise(
+                    index: 1,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => _pickImage(ImageSource.camera),
+                            icon: const Icon(Icons.photo_camera_rounded),
+                            label: const Text('Camera'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: context.surfaceColor,
+                              foregroundColor: context.accentColor,
+                            ),
+                            onPressed: () => _pickImage(ImageSource.gallery),
+                            icon: const Icon(Icons.photo_library_rounded),
+                            label: const Text('Gallery'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  const Rise(
+                    index: 2,
+                    child: Row(
+                      children: [
+                        _Tip(Icons.set_meal_rounded, 'Whole fish'),
+                        _Tip(Icons.zoom_in_rounded, 'Close up'),
+                        _Tip(Icons.wb_sunny_rounded, 'Good light'),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
-
-            const SizedBox(height: 16),
-
-            // 5. Submit Scan Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryTeal,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                icon: Icon(state.isScanning ? Icons.set_meal : Icons.auto_awesome),
-                label: Text(
-                  state.isScanning ? 'Scanning fish…' : 'Run Quality Scan',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                onPressed: (_selectedImageBytes != null && !state.isScanning) ? _runScan : null,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _emptyFrame() => PressScale(
+    key: const ValueKey('empty'),
+    semanticLabel: 'Take a photo of your fish',
+    onTap: () => _pickImage(ImageSource.camera),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(26),
+          child: CustomPaint(painter: _CornerPainter(context.accentColor)),
+        ),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset(
+              'assets/branding/hero_fish.png',
+              width: 170,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Add a photo of your fish',
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                color: context.headingColor,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _preview(bool scanning) {
+    final bytes = _selectedImageBytes!;
+    return Stack(
+      key: ObjectKey(bytes),
+      fit: StackFit.expand,
+      children: [
+        // A blurred copy fills the frame behind the photo...
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Image.memory(bytes, fit: BoxFit.cover),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
+        // ...and the whole photo is shown, never cropped.
+        Image.memory(bytes, fit: BoxFit.contain),
+        if (scanning)
+          const FishScanOverlay()
+        else ...[
+          Positioned(
+            top: 12,
+            left: 12,
+            child: PhotoButton(
+              tooltip: 'Crop',
+              icon: Icons.crop_rounded,
+              onPressed: _recrop,
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: PhotoButton(
+              tooltip: 'Remove photo',
+              icon: Icons.close_rounded,
+              onPressed: () => setState(() {
+                _selectedImageBytes = null;
+                _originalBytes = null;
+              }),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Tip extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _Tip(this.icon, this.text);
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        IconTile(icon, context.freshTone, size: 46),
+        const SizedBox(height: 8),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: context.mutedText,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Rounded viewfinder corners.
+class _CornerPainter extends CustomPainter {
+  final Color color;
+  _CornerPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    const r = 22.0, l = 20.0;
+    for (final (x, y, dx, dy) in [
+      (0.0, 0.0, 1.0, 1.0),
+      (size.width, 0.0, -1.0, 1.0),
+      (0.0, size.height, 1.0, -1.0),
+      (size.width, size.height, -1.0, -1.0),
+    ]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y + dy * (r + l))
+          ..lineTo(x, y + dy * r)
+          ..quadraticBezierTo(x, y, x + dx * r, y)
+          ..lineTo(x + dx * (r + l), y),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CornerPainter old) => old.color != color;
 }

@@ -6,8 +6,11 @@ import 'package:provider/provider.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/google_auth_service.dart';
 import '../../core/theme.dart';
-
+import '../../core/theme_controller.dart';
+import '../../core/ui_kit.dart';
 import '../admin/admin_login_view.dart';
+import '../scan/result_view.dart' show heroGradient;
+import '../scan/scan_tile.dart';
 import 'google_btn.dart';
 import 'google_logo.dart';
 import '../../core/top_toast.dart';
@@ -21,6 +24,7 @@ class AccountView extends StatefulWidget {
 class _AccountViewState extends State<AccountView> {
   bool _isLogin = true;
   bool _isLoading = false;
+  bool _showAllScans = false;
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -54,9 +58,10 @@ class _AccountViewState extends State<AccountView> {
       );
     }
 
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (error != null && mounted) {
+    if (error != null) {
       showTopToast(context, error, kind: ToastKind.error);
     }
   }
@@ -74,7 +79,7 @@ class _AccountViewState extends State<AccountView> {
     try {
       await GoogleAuthService.ensureInitialized();
       // Every successful Google sign-in (web rendered button OR mobile picker)
-      // arrives here -> backend verifies token & creates/logs in the MongoDB user.
+      // arrives here -> backend verifies token & creates / logs in the user.
       _googleSub = GoogleAuthService.authenticationEvents.listen(
         (event) {
           if (event is GoogleSignInAuthenticationEventSignIn &&
@@ -158,6 +163,7 @@ class _AccountViewState extends State<AccountView> {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppStateProvider>();
+    context.watch<ThemeController>(); // recolour when dark mode flips
 
     if (!appState.isLoggedIn) {
       return _buildAuthScreen(appState);
@@ -167,331 +173,267 @@ class _AccountViewState extends State<AccountView> {
 
   Widget _buildAuthScreen(AppStateProvider appState) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isLogin ? 'Login to Fish Fresh' : 'Create Account'),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Card(
-            elevation: 4,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          children: [
+            MaxWidth(
+              width: 460,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.cloud_sync, size: 60, color: AppTheme.primaryTeal),
-                  const SizedBox(height: 14),
-                  Text(
-                    _isLogin ? 'Welcome Back!' : 'Join Fish Fresh',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _isLogin
-                        ? 'Login with Google or Email'
-                        : 'Sign up with Google or Email',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.mutedText,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Real Google Sign-In Button (Present on BOTH Login & Sign-Up screens)
-                  // New users are auto-registered in MongoDB on first Google sign-in.
-                  buildGoogleButton(
-                    isLogin: _isLogin,
-                    isLoading: _isLoading || !_googleReady,
-                    onPressed: _onGoogleButtonPressed,
-                    dark: context.isDark,
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // "OR" Divider
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: context.borderColor)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Text(
-                          'OR USE EMAIL',
-                          style: TextStyle(
-                            color: context.mutedText,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                            letterSpacing: 0.8,
+                  Rise(
+                    child: Container(
+                      height: 168,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        gradient: heroGradient,
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            right: -10,
+                            bottom: 8,
+                            child: Image.asset(
+                              'assets/branding/hero_fish.png',
+                              width: 158,
+                              excludeFromSemantics: true,
+                            ),
                           ),
-                        ),
-                      ),
-                      Expanded(child: Divider(color: context.borderColor)),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  if (!_isLogin)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16.0),
-                      child: TextField(
-                        controller: _nameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Full Name',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  TextField(
-                    controller: _emailCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _passCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                      border: OutlineInputBorder(),
-                    ),
-                    obscureText: true,
-                  ),
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : () => _submit(appState),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryTeal,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : Text(
-                              _isLogin ? 'Login with Email' : 'Sign Up with Email',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                          Padding(
+                            padding: const EdgeInsets.all(22),
+                            child: Align(
+                              alignment: Alignment.bottomLeft,
+                              child: Text(
+                                _isLogin ? 'Welcome\nback' : 'Join\nFish Fresh',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 28,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.7,
+                                ),
                               ),
                             ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
+                  Rise(index: 1, child: _authForm(appState)),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => setState(() => _isLogin = !_isLogin),
                     child: Text(
                       _isLogin
-                          ? "Don't have an account? Sign Up"
-                          : "Already have an account? Login",
-                      style: TextStyle(
-                        color: context.accentColor,
-                        fontWeight: FontWeight.w600,
-                      ),
+                          ? 'New here? Create an account'
+                          : 'Already have an account? Log in',
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Divider(color: context.borderColor),
                   TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.mutedText,
+                    ),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AdminLoginView()),
                     ),
-                    icon: Icon(Icons.admin_panel_settings_outlined,
-                        size: 20, color: context.mutedText),
-                    label: Text(
-                      'Admin Portal',
-                      style: TextStyle(
-                        color: context.mutedText,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    icon: const Icon(
+                      Icons.admin_panel_settings_outlined,
+                      size: 20,
                     ),
+                    label: const Text('Admin'),
                   ),
                 ],
               ),
             ),
-          ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _authForm(AppStateProvider appState) {
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: AutofillGroup(
+        child: Column(
+          children: [
+            // New users are registered on their first Google sign-in.
+            buildGoogleButton(
+              isLogin: _isLogin,
+              isLoading: _isLoading || !_googleReady,
+              onPressed: _onGoogleButtonPressed,
+              dark: context.isDark,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Text(
+                      'or',
+                      style: TextStyle(fontSize: 13, color: context.mutedText),
+                    ),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+            ),
+            AnimatedSize(
+              duration: MediaQuery.of(context).disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              child: _isLogin
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: TextField(
+                        controller: _nameCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        autofillHints: const [AutofillHints.name],
+                        decoration: const InputDecoration(
+                          hintText: 'Full name',
+                          prefixIcon: Icon(Icons.person_outline_rounded),
+                        ),
+                      ),
+                    ),
+            ),
+            TextField(
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(
+                hintText: 'Email',
+                prefixIcon: Icon(Icons.mail_outline_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _passCtrl,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _isLoading ? null : _submit(appState),
+              decoration: const InputDecoration(
+                hintText: 'Password',
+                prefixIcon: Icon(Icons.lock_outline_rounded),
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : () => _submit(appState),
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                      )
+                    : Text(_isLogin ? 'Log in' : 'Create account'),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildProfileScreen(AppStateProvider appState) {
-    final sub = appState.subscription;
-    final isPremium = sub?.isPremium == true;
-    final isGoogle = appState.isGoogleUser;
+    final isPremium = appState.subscription?.isPremium == true;
+    final scans = appState.scanHistory;
+    final shown = _showAllScans ? scans : scans.take(6).toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Account'),
+        title: const Text('Account'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: () => appState.logout(),
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Log out',
+            onPressed: appState.logout,
           ),
+          const SizedBox(width: 6),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16.0),
-        children: [
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
+      body: RefreshIndicator(
+        onRefresh: appState.refreshData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 90),
+          children: [
+            MaxWidth(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 32,
-                            backgroundColor: isGoogle
-                                ? const Color(0xFF4285F4).withValues(alpha: 0.15)
-                                : AppTheme.accentCyan.withValues(alpha: 0.2),
-                            child: Text(
-                              appState.userName.isNotEmpty
-                                  ? appState.userName[0].toUpperCase()
-                                  : 'U',
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: isGoogle ? const Color(0xFF4285F4) : AppTheme.primaryDark,
-                              ),
-                            ),
-                          ),
-                          if (isGoogle)
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.15),
-                                      blurRadius: 4,
-                                    ),
-                                  ],
-                                ),
-                                child: const GoogleLogo(size: 14),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              appState.userName,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (appState.userEmail.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2.0),
-                                child: Text(
-                                  appState.userEmail,
+                  Rise(child: _profileCard(appState, isPremium)),
+                  if (!isPremium) ...[
+                    const SizedBox(height: 12),
+                    Rise(index: 1, child: _premiumRow(appState)),
+                  ],
+                  const SizedBox(height: 26),
+                  Rise(
+                    index: 2,
+                    child: Column(
+                      children: [
+                        SectionTitle(
+                          'My scans',
+                          trailing: scans.isEmpty
+                              ? null
+                              : Text(
+                                  '${scans.length}',
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
                                     color: context.mutedText,
                                   ),
                                 ),
-                              ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Icon(
-                                  isPremium ? Icons.star : Icons.star_border,
-                                  size: 16,
-                                  color: isPremium ? Colors.orange : Colors.grey,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isPremium
-                                      ? (sub?.daysRemaining != null
-                                          ? 'Premium · ${sub!.daysRemaining} days left'
-                                          : 'Premium Member')
-                                      : 'Free Plan',
-                                  style: TextStyle(
-                                    color: isPremium
-                                        ? Colors.orange
-                                        : context.mutedText,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: context.isDark
-                          ? (isGoogle ? const Color(0xFF4285F4) : Colors.green)
-                              .withValues(alpha: 0.14)
-                          : (isGoogle ? const Color(0xFFE8F0FE) : Colors.green.shade50),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: context.isDark
-                            ? (isGoogle ? const Color(0xFF4285F4) : Colors.green)
-                                .withValues(alpha: 0.4)
-                            : (isGoogle ? const Color(0xFFD2E3FC) : Colors.green.shade200),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        if (isGoogle)
-                          const GoogleLogo(size: 16)
-                        else
-                          Icon(Icons.cloud_done,
-                              size: 16,
-                              color: context.isDark ? Colors.green.shade300 : Colors.green.shade700),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            isGoogle
-                                ? 'Authenticated via Google • Synced with MongoDB'
-                                : 'Authenticated via Email • Synced with MongoDB',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: context.isDark
-                                  ? (isGoogle ? const Color(0xFF8AB4F8) : Colors.green.shade300)
-                                  : (isGoogle ? const Color(0xFF1967D2) : Colors.green.shade800),
-                            ),
-                          ),
+                        SoftCard(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: scans.isEmpty
+                              ? Padding(
+                                  padding: const EdgeInsets.all(26),
+                                  child: Column(
+                                    children: [
+                                      Image.asset(
+                                        'assets/branding/hero_fish.png',
+                                        width: 92,
+                                        excludeFromSemantics: true,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'No scans yet',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          color: context.mutedText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    for (final scan in shown)
+                                      ScanTile(scan, showDay: true),
+                                    if (scans.length > 6)
+                                      TextButton(
+                                        onPressed: () => setState(
+                                          () => _showAllScans = !_showAllScans,
+                                        ),
+                                        child: Text(
+                                          _showAllScans
+                                              ? 'Show less'
+                                              : 'Show all ${scans.length}',
+                                        ),
+                                      ),
+                                  ],
+                                ),
                         ),
                       ],
                     ),
@@ -499,148 +441,210 @@ class _AccountViewState extends State<AccountView> {
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          if (!isPremium)
-            Card(
-              color: AppTheme.primaryTeal.withValues(alpha: 0.1),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: AppTheme.primaryTeal.withValues(alpha: 0.3),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profileCard(AppStateProvider appState, bool isPremium) {
+    final name = appState.userName;
+    final days = appState.subscription?.daysRemaining;
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: heroGradient,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                  style: const TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: const [
-                        Icon(Icons.workspace_premium, color: Color(0xFFD4AF37)),
-                        SizedBox(width: 8),
-                        Text(
-                          'Upgrade to Premium',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFD4AF37),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Get unlimited scans, priority AI chat, and real-time market alerts for Rs. 999/month.',
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Select Payment Method'),
-                              content: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ListTile(
-                                    leading: const Icon(
-                                      Icons.phone_android,
-                                      color: Colors.green,
-                                    ),
-                                    title: const Text('Easypaisa'),
-                                    onTap: () {
-                                      Navigator.pop(ctx);
-                                      appState.upgradeTier('Easypaisa');
-                                    },
-                                  ),
-                                  ListTile(
-                                    leading: const Icon(
-                                      Icons.credit_card,
-                                      color: Colors.blue,
-                                    ),
-                                    title: const Text('Credit Card'),
-                                    onTap: () {
-                                      Navigator.pop(ctx);
-                                      appState.upgradeTier('Credit Card');
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFD4AF37),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: const Text(
-                          'Upgrade Now',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
+              if (appState.isGoogleUser)
+                Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: Tooltip(
+                    message: 'Signed in with Google',
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: context.surfaceColor,
+                          width: 2,
                         ),
                       ),
+                      child: const GoogleLogo(size: 14),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          const SizedBox(height: 24),
-          const Text(
-            'My Scan History',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ],
           ),
-          const SizedBox(height: 12),
-          if (appState.scanHistory.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32.0),
-                child: Text(
-                  'No scans yet. Go to the Scanner tab to analyze a fish!',
-                ),
-              ),
-            )
-          else
-            ...appState.scanHistory.map((scan) {
-              final isFresh = scan.freshness?.isFresh ?? false;
-              final speciesName =
-                  scan.species?.shownName.toUpperCase() ?? "UNKNOWN FISH";
-              final score = scan.freshness?.confidencePercent ?? 0.0;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: isFresh
-                        ? AppTheme.freshGreen
-                        : AppTheme.spoiledRed,
-                    child: Icon(
-                      isFresh ? Icons.check : Icons.warning,
-                      color: Colors.white,
-                    ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: context.headingColor,
                   ),
-                  title: Text(
-                    speciesName,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text('${score.toStringAsFixed(1)}% Fresh'),
-                  trailing: Text(scan.scannedAt.toString().substring(0, 10)),
                 ),
-              );
-            }),
+                if (appState.userEmail.isNotEmpty)
+                  Text(
+                    appState.userEmail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: context.mutedText),
+                  ),
+                const SizedBox(height: 8),
+                Pill(
+                  !isPremium
+                      ? 'Free plan'
+                      : days == null
+                      ? 'Premium'
+                      : 'Premium, $days days left',
+                  isPremium ? context.amberTone : context.tealTone,
+                  icon: isPremium ? Icons.workspace_premium_rounded : null,
+                  fontSize: 12,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _premiumRow(AppStateProvider appState) {
+    final tone = context.amberTone;
+    return SoftCard(
+      color: tone.bg,
+      padding: const EdgeInsets.all(16),
+      onTap: () => _choosePayment(appState),
+      child: Row(
+        children: [
+          Icon(Icons.workspace_premium_rounded, color: tone.fg, size: 30),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Go Premium',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: context.headingColor,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  'Unlimited scans',
+                  style: TextStyle(fontSize: 13.5, color: tone.fg),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            'Rs 999 / month',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: tone.fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _choosePayment(AppStateProvider appState) {
+    Future<void> pay(BuildContext sheet, String method) async {
+      Navigator.pop(sheet);
+      final ok = await appState.upgradeTier(method);
+      if (!mounted) return;
+      showTopToast(
+        context,
+        ok ? 'You are now Premium.' : 'Upgrade failed. Please try again.',
+        kind: ok ? ToastKind.success : ToastKind.error,
+        icon: ok ? Icons.workspace_premium_rounded : null,
+      );
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) {
+        Widget option(IconData icon, Tone tone, String method) => SoftCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          color: sheet.subtleFill,
+          onTap: () => pay(sheet, method),
+          child: Row(
+            children: [
+              IconTile(icon, tone, size: 44),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  method,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: sheet.textColor,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: sheet.mutedText),
+            ],
+          ),
+        );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+            child: MaxWidth(
+              width: 480,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionTitle('Pay with'),
+                  option(
+                    Icons.phone_android_rounded,
+                    sheet.freshTone,
+                    'Easypaisa',
+                  ),
+                  option(
+                    Icons.credit_card_rounded,
+                    sheet.blueTone,
+                    'Credit Card',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

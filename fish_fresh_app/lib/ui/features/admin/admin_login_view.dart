@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../../data/services/admin_api_service.dart';
 import '../../../data/services/google_auth_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import '../../core/theme_toggle.dart';
 import '../account/google_btn.dart';
 import 'admin_dashboard_view.dart';
@@ -164,8 +165,8 @@ class _AdminLoginViewState extends State<AdminLoginView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Admin Portal'),
-        actions: const [ThemeToggleButton()],
+        title: const Text('Admin'),
+        actions: const [ThemeToggleButton(), SizedBox(width: 6)],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -173,36 +174,22 @@ class _AdminLoginViewState extends State<AdminLoginView> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.admin_panel_settings,
-                      size: 60,
-                      color: context.headingColor,
+                    IconTile(
+                      Icons.admin_panel_settings_rounded,
+                      context.tealTone,
+                      size: 68,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      _isSignUp ? 'Create Admin Account' : 'Admin Login',
+                      _isSignUp ? 'New admin' : 'Admin login',
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _isSignUp
-                          ? 'Sign up with Google, then log in'
-                          : 'Log in to manage Fish Fresh',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: context.mutedText,
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -210,13 +197,11 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                       segments: const [
                         ButtonSegment(
                           value: false,
-                          label: Text('Login'),
-                          icon: Icon(Icons.login),
+                          label: Text('Log in'),
                         ),
                         ButtonSegment(
                           value: true,
-                          label: Text('Sign Up'),
-                          icon: Icon(Icons.person_add_alt_1),
+                          label: Text('Sign up'),
                         ),
                       ],
                       selected: {_isSignUp},
@@ -244,17 +229,16 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         dark: context.isDark,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isSignUp
-                          ? 'This creates your admin account. You will log in on the next step.'
-                          : 'No admin account yet? Choose Sign Up first.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: context.mutedText,
+                    if (_isSignUp) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'Sign up here, then log in.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.mutedText,
+                        ),
                       ),
-                    ),
+                    ],
                     if (_isSignUp && _error != null) ...[
                       const SizedBox(height: 14),
                       _banner(
@@ -271,11 +255,10 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Text(
-                              'OR',
+                              'or',
                               style: TextStyle(
                                 color: context.mutedText,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 11,
+                                fontSize: 13,
                               ),
                             ),
                           ),
@@ -287,7 +270,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
-                          labelText: 'Admin email',
+                          hintText: 'Email',
                           prefixIcon: Icon(Icons.email_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -298,7 +281,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         obscureText: _obscure,
                         onSubmitted: (_) => _loginWithPassword(),
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          hintText: 'Password',
                           prefixIcon: const Icon(Icons.lock_outline),
                           border: const OutlineInputBorder(),
                           suffixIcon: IconButton(
@@ -326,45 +309,18 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         height: 50,
                         child: ElevatedButton(
                           onPressed: _loading ? null : _loginWithPassword,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryDark,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
                           child: _loading
                               ? const SizedBox(
                                   width: 22,
                                   height: 22,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.4,
-                                    color: Colors.white,
                                   ),
                                 )
-                              : const Text(
-                                  'Log in as Admin',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                              : const Text('Log in'),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    TextButton(
-                      onPressed: _loading ? null : () => _setMode(!_isSignUp),
-                      child: Text(
-                        _isSignUp
-                            ? 'Already have an admin account? Log in'
-                            : "Don't have an admin account? Sign up",
-                        style: TextStyle(
-                          color: context.accentColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

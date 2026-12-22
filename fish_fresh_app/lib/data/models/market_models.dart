@@ -306,12 +306,12 @@ class MarketAdminStats {
 /// Species the marketplace accepts (same ids as the AI model) plus "other".
 const marketSpecies = <String, String>{
   'rohu': 'Rohu',
-  'sufaid_rohu': 'Sufaid Rohu / Silver Carp',
-  'tilapia': 'Tilapia',
-  'sulemani': 'Sulemani / Milkfish',
-  'pomfret': 'Pomfret',
-  'salmon': 'Salmon',
-  'anchovy': 'Anchovy',
+  'sufaid_rohu': 'Sufaid Rohu',
+  'tilapia': 'Nile Tilapia',
+  'sulemani': 'Sulemani',
+  'pomfret': 'Poplet',
+  'salmon': 'Atlantic Salmon',
+  'anchovy': 'European Anchovy',
   'horsemackerel': 'Horse Mackerel',
   'other': 'Other fish',
 };

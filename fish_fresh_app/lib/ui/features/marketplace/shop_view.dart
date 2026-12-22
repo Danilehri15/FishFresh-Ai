@@ -7,6 +7,7 @@ import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 
@@ -51,7 +52,7 @@ class _ShopViewState extends State<ShopView> {
   Widget build(BuildContext context) {
     final s = _shop;
     return Scaffold(
-      appBar: AppBar(title: Text(s?.name ?? 'Shop')),
+      appBar: AppBar(title: const Text('Shop')),
       body: s == null
           ? Center(
               child: _error == null
@@ -66,20 +67,14 @@ class _ShopViewState extends State<ShopView> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 720),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: context.accentColor.withValues(
-                            alpha: 0.15,
-                          ),
-                          child: Icon(
-                            Icons.storefront,
-                            size: 30,
-                            color: context.accentColor,
-                          ),
+                        IconTile(
+                          Icons.storefront_rounded,
+                          context.tealTone,
+                          size: 62,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -92,9 +87,10 @@ class _ShopViewState extends State<ShopView> {
                                     child: Text(
                                       s.name,
                                       style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: context.textColor,
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.4,
+                                        color: context.headingColor,
                                       ),
                                     ),
                                   ),
@@ -113,30 +109,15 @@ class _ShopViewState extends State<ShopView> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _pill(
-                          Icons.verified,
-                          'Approved shop',
-                          context.isDark
-                              ? const Color(0xFF64B5F6)
-                              : Colors.blue,
+                    if (s.premium)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Pill(
+                          'Premium seller',
+                          context.amberTone,
+                          icon: Icons.workspace_premium_rounded,
                         ),
-                        if (s.premium)
-                          _pill(
-                            Icons.workspace_premium,
-                            'Premium seller',
-                            goldColor,
-                          ),
-                        _pill(
-                          Icons.set_meal,
-                          '${s.activeListings} fish listed',
-                          context.accentColor,
-                        ),
-                      ],
-                    ),
+                      ),
                     if (s.description.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -171,7 +152,7 @@ class _ShopViewState extends State<ShopView> {
                     ],
                     const SizedBox(height: 12),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(22),
                       child: SizedBox(
                         height: 170,
                         child: FlutterMap(
@@ -185,6 +166,9 @@ class _ShopViewState extends State<ShopView> {
                                   'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                               userAgentPackageName:
                                   'com.example.fish_fresh_app',
+                              tileBuilder: context.isDark
+                                  ? darkModeTileBuilder
+                                  : null,
                             ),
                             MarkerLayer(
                               markers: [
@@ -226,20 +210,12 @@ class _ShopViewState extends State<ShopView> {
                         ),
                       ),
                     const SizedBox(height: 18),
-                    Text(
-                      'Fish for sale',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: context.headingColor,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
+                    const SectionTitle('Fish for sale'),
                     if (_listings.isEmpty)
                       const MarketEmpty(
                         icon: Icons.set_meal,
-                        title: 'Nothing listed right now',
-                        body: 'Check back later or call the shop.',
+                        title: 'Nothing for sale now',
+                        body: 'Check back later.',
                       )
                     else
                       for (final l in _listings)
@@ -259,27 +235,4 @@ class _ShopViewState extends State<ShopView> {
             ),
     );
   }
-
-  Widget _pill(IconData icon, String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: context.isDark ? 0.2 : 0.1),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-        ),
-      ],
-    ),
-  );
 }

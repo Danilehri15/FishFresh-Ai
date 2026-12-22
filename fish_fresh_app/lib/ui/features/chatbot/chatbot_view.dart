@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
+import '../../../data/models/chat_message.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 
 class ChatbotView extends StatefulWidget {
   final String? initialQuery;
@@ -15,12 +18,26 @@ class _ChatbotViewState extends State<ChatbotView> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final List<String> _promptSuggestions = [
-    "When is the seasonal fishing ban in Pakistan?",
-    "Best recipe for Lahori Fried Rohu?",
-    "How to properly freeze whole fish?",
-    "What are the signs of spoiled fish?"
-  ];
+  // short label -> full question
+  static const _suggestions = {
+    'Fried rohu recipe': 'Best recipe for Lahori Fried Rohu?',
+    'Signs of bad fish': 'What are the signs of spoiled fish?',
+    'Freeze fish': 'How to properly freeze whole fish?',
+    'Fishing ban': 'When is the seasonal fishing ban in Pakistan?',
+  };
+
+  void _send(AppStateProvider state, String text) {
+    if (text.trim().isEmpty || state.isChatLoading) return;
+    state.sendChat(text);
+    _textController.clear();
+  }
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -93,139 +110,163 @@ class _ChatbotViewState extends State<ChatbotView> {
     _scrollToBottom();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI Fishery Assistant'),
-      ),
-      body: Column(
-        children: [
-          // Suggestions bar
-          Container(
-            height: 44,
-            margin: const EdgeInsets.only(top: 8),
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: _promptSuggestions.length,
-              itemBuilder: (context, idx) {
-                final p = _promptSuggestions[idx];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    label: Text(p, style: const TextStyle(fontSize: 11)),
-                    backgroundColor: context.surfaceColor,
-                    side: BorderSide(color: AppTheme.primaryTeal.withValues(alpha: 0.3)),
-                    onPressed: () => state.sendChat(p),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          // Message stream
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              itemCount: messages.length,
-              itemBuilder: (context, idx) {
-                final msg = messages[idx];
-                return Align(
-                  alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(14),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
-                    decoration: BoxDecoration(
-                      color: msg.isUser ? AppTheme.primaryTeal : context.surfaceColor,
-                      border: msg.isUser || !context.isDark
-                          ? null
-                          : Border.all(color: context.borderColor),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        )
-                      ],
-                    ),
-                    child: msg.isUser
-                        ? Text(
-                            msg.text,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              height: 1.4,
-                            ),
-                          )
-                        : Text.rich(
-                            _renderMarkdown(
-                              msg.text,
-                              TextStyle(
-                                color: context.textColor,
-                                fontSize: 13,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          if (state.isChatLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
+      appBar: AppBar(title: const Text('Fish helper')),
+      body: SafeArea(
+        top: false,
+        child: MaxWidth(
+          width: 720,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                  itemCount: messages.length + (state.isChatLoading ? 1 : 0),
+                  itemBuilder: (context, idx) => idx == messages.length
+                      ? const _TypingBubble()
+                      : _bubble(messages[idx], first: idx == 0),
+                ),
               ),
-            ),
-
-          // Input field
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: context.surfaceColor,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, -3),
-                )
-              ],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    decoration: const InputDecoration(
-                      hintText: 'Ask about fishing bans, recipes, storage...',
-                      border: InputBorder.none,
-                      filled: false,
-                      hintStyle: TextStyle(fontSize: 13),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  children: [
+                    for (final e in _suggestions.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ActionChip(
+                          label: Text(e.key),
+                          onPressed: () => _send(state, e.value),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _textController,
+                        textInputAction: TextInputAction.send,
+                        decoration: InputDecoration(
+                          hintText: 'Ask about fish',
+                          fillColor: context.surfaceColor,
+                        ),
+                        onSubmitted: (val) => _send(state, val),
+                      ),
                     ),
-                    onSubmitted: (val) {
-                      state.sendChat(val);
-                      _textController.clear();
-                    },
-                  ),
+                    const SizedBox(width: 10),
+                    IconButton.filled(
+                      tooltip: 'Send',
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppTheme.primaryTeal,
+                        foregroundColor: Colors.white,
+                        fixedSize: const Size(52, 52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded),
+                      onPressed: () => _send(state, _textController.text),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: AppTheme.primaryTeal),
-                  onPressed: () {
-                    state.sendChat(_textController.text);
-                    _textController.clear();
-                  },
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
+  }
+
+  Widget _bubble(ChatMessage msg, {bool first = false}) {
+    final mine = msg.isUser;
+    final text = first && !mine
+        ? 'Hi! Ask me about cooking, storing or buying fish.'
+        : msg.text;
+    const round = Radius.circular(22);
+    const tip = Radius.circular(6);
+    final style = TextStyle(
+      color: mine ? Colors.white : context.textColor,
+      fontSize: 14.5,
+      height: 1.45,
+    );
+    return Rise(
+      child: Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width.clamp(0, 720) * 0.82,
+          ),
+          decoration: BoxDecoration(
+            color: mine ? AppTheme.primaryTeal : context.surfaceColor,
+            borderRadius: BorderRadius.only(
+              topLeft: round,
+              topRight: round,
+              bottomLeft: mine ? round : tip,
+              bottomRight: mine ? tip : round,
+            ),
+          ),
+          child: mine
+              ? Text(text, style: style)
+              : Text.rich(_renderMarkdown(text, style)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three dots that wave while the answer is on its way.
+class _TypingBubble extends StatelessWidget {
+  const _TypingBubble();
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        label: 'Writing an answer',
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+          decoration: BoxDecoration(
+            color: context.surfaceColor,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 3; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                  child: _dot(context, i, still),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dot(BuildContext context, int i, bool still) {
+    final dot = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        color: context.accentColor,
+        shape: BoxShape.circle,
+      ),
+    );
+    if (still) return dot;
+    return dot
+        .animate(delay: (i * 140).ms, onPlay: (c) => c.repeat(reverse: true))
+        .moveY(begin: 2, end: -4, duration: 420.ms, curve: Curves.easeInOut)
+        .fade(begin: 0.45, end: 1, duration: 420.ms);
   }
 }

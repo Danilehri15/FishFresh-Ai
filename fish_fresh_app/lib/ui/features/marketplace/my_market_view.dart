@@ -5,6 +5,7 @@ import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
+import '../../core/ui_kit.dart';
 import 'create_listing_view.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
@@ -72,9 +73,14 @@ class _MyMarketViewState extends State<MyMarketView> {
     final d = _data;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Shop & Listings'),
+        title: const Text('My shop'),
         actions: [
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+          const SizedBox(width: 6),
         ],
       ),
       // Only an approved shop can post listings.
@@ -83,7 +89,7 @@ class _MyMarketViewState extends State<MyMarketView> {
           : FloatingActionButton.extended(
               onPressed: () => _push(const CreateListingView()),
               icon: const Icon(Icons.add),
-              label: const Text('Sell fish'),
+              label: const Text('Add fish'),
             ),
       body: d == null
           ? Center(
@@ -105,56 +111,43 @@ class _MyMarketViewState extends State<MyMarketView> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
                     children: [
                       _shopCard(d.shop),
                       if (d.canList || d.listings.isNotEmpty) ...[
                         const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            Text(
-                              'My listings',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: context.headingColor,
-                              ),
+                        SectionTitle(
+                          'My fish',
+                          trailing: Text(
+                            d.limits.unlimited
+                                ? '${d.limits.active} listed'
+                                : '${d.limits.active} of ${d.limits.maxActive} used',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: context.mutedText,
                             ),
-                            const Spacer(),
-                            Text(
-                              d.limits.unlimited
-                                  ? '${d.limits.active} active · unlimited'
-                                  : '${d.limits.active} of ${d.limits.maxActive} active',
+                          ),
+                        ),
+                        if (!d.limits.premium)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                            child: Text(
+                              'Premium shops can list as many as they want.',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: context.mutedText,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          d.limits.premium
-                              ? 'Premium: unlimited listings, live ${d.limits.listingDays} days. '
-                                    'Top listings: ${d.limits.top} of ${d.limits.maxTop} used.'
-                              : 'Free: 3 active listings, live ${d.limits.listingDays} days. Premium shops get '
-                                    'unlimited listings, 7 days and 2 Top listings.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: context.mutedText,
                           ),
-                        ),
-                        const SizedBox(height: 12),
                         if (d.listings.isEmpty && d.canList)
                           MarketEmpty(
                             icon: Icons.sell_outlined,
                             title: 'Nothing listed yet',
-                            body:
-                                'Post your first fish: it takes a minute, and our AI can verify it is fresh.',
+                            body: 'Add your first fish.',
                             action: FilledButton.icon(
                               onPressed: () => _push(const CreateListingView()),
                               icon: const Icon(Icons.add),
-                              label: const Text('Sell fish'),
+                              label: const Text('Add fish'),
                             ),
                           )
                         else
@@ -208,9 +201,7 @@ class _MyMarketViewState extends State<MyMarketView> {
               if (mounted) showAiResultDialog(context, res.aiCheck);
             }),
             icon: const Icon(Icons.auto_awesome, size: 16),
-            label: Text(
-              l.aiCheck == null ? 'Verify with AI' : 'Re-check with AI',
-            ),
+            label: Text(l.aiCheck == null ? 'Check with AI' : 'Check again'),
           ),
         if (l.status == 'active' && _data!.limits.premium)
           TextButton.icon(
@@ -270,22 +261,17 @@ class _MyMarketViewState extends State<MyMarketView> {
         icon = Icons.add_business;
         color = context.accentColor;
         title = 'Open your own shop';
-        body =
-            'Only approved shops can sell fish on Fish Fresh. Your shop gets its own page, an "Approved shop" badge, '
-            'and a pin on the Heatmap. An admin reviews each shop before it goes live.';
+        body = 'Sell your fish here. We check every shop before it opens.';
         action = FilledButton.icon(
           onPressed: () => _push(const ShopApplyView()),
           icon: const Icon(Icons.storefront),
-          label: const Text('Apply for a shop'),
+          label: const Text('Open a shop'),
         );
       case 'pending':
         icon = Icons.hourglass_top;
-        color = context.isDark
-            ? const Color(0xFFFFB74D)
-            : AppTheme.warningOrange;
-        title = '${s!.name}: waiting for approval';
-        body =
-            'An admin will review your shop soon. You can start listing fish as soon as it is approved.';
+        color = context.amberTone.fg;
+        title = 'Waiting for approval';
+        body = 'We are checking ${s!.name}. You can sell once it is approved.';
         action = OutlinedButton(
           onPressed: () => _push(ShopApplyView(existing: s)),
           child: const Text('Edit application'),
@@ -294,19 +280,18 @@ class _MyMarketViewState extends State<MyMarketView> {
         icon = Icons.verified;
         color = freshColor(context);
         title = '${s!.name} is live';
-        body =
-            '${s.area}, ${s.city} · ${s.activeListings} active listings · shown on the Heatmap.';
+        body = '${s.area}, ${s.city}';
         action = FilledButton.icon(
           onPressed: () => _push(ShopView(shopId: s.id)),
           icon: const Icon(Icons.storefront),
-          label: const Text('View my shop page'),
+          label: const Text('See my shop'),
         );
       case 'rejected':
         icon = Icons.cancel_outlined;
         color = spoiledColor(context);
-        title = 'Shop application not approved';
+        title = 'Not approved';
         body = s!.rejectReason.isEmpty
-            ? 'You can update the details and apply again.'
+            ? 'Update your details and apply again.'
             : 'Reason: ${s.rejectReason}';
         action = FilledButton(
           onPressed: () => _push(ShopApplyView(existing: s)),
@@ -321,27 +306,26 @@ class _MyMarketViewState extends State<MyMarketView> {
             : 'Reason: ${s.rejectReason}';
     }
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: context.isDark ? 0.14 : 0.07),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(width: 10),
+              IconTile(
+                icon,
+                Tone(color, color.withValues(alpha: 0.14)),
+                size: 46,
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: context.textColor,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: context.headingColor,
                   ),
                 ),
               ),
@@ -351,12 +335,12 @@ class _MyMarketViewState extends State<MyMarketView> {
           Text(
             body,
             style: TextStyle(
-              fontSize: 13,
-              color: context.textColor,
-              height: 1.3,
+              fontSize: 14,
+              color: context.mutedText,
+              height: 1.4,
             ),
           ),
-          if (action != null) ...[const SizedBox(height: 12), action],
+          if (action != null) ...[const SizedBox(height: 14), action],
         ],
       ),
     );

@@ -6,7 +6,9 @@ import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/theme.dart';
 import '../../core/theme_controller.dart';
+import '../../core/ui_kit.dart';
 import '../market/market_view.dart';
+import '../scan/result_view.dart' show heroGradient;
 import 'create_listing_view.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
@@ -22,22 +24,40 @@ class MarketHubView extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Fish Market'),
+          title: const Text('Market'),
           actions: [
             IconButton(
-              tooltip: 'My shop & listings',
-              icon: const Icon(Icons.storefront),
+              tooltip: 'My shop',
+              icon: const Icon(Icons.store_rounded),
               onPressed: () => openSellerArea(context, const MyMarketView()),
             ),
+            const SizedBox(width: 6),
           ],
-          bottom: const TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
-            tabs: [
-              Tab(icon: Icon(Icons.shopping_basket_outlined), text: 'Buy Fish'),
-              Tab(icon: Icon(Icons.price_change_outlined), text: 'Live Prices'),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(60),
+            child: MaxWidth(
+              child: Container(
+                height: 48,
+                margin: const EdgeInsets.fromLTRB(18, 2, 18, 10),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: context.subtleFill,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: TabBar(
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  splashBorderRadius: BorderRadius.circular(14),
+                  indicator: BoxDecoration(
+                    color: context.surfaceColor,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  tabs: const [
+                    Tab(text: 'Buy fish'),
+                    Tab(text: 'Prices'),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
         body: const TabBarView(
@@ -55,11 +75,8 @@ Future<bool?> openSellerArea(BuildContext context, Widget page) async {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.lock_outline),
-        title: const Text('Log in to open a shop'),
-        content: const Text(
-          'Create a free account or log in from the Account tab, then open your fish shop.',
-        ),
+        title: const Text('Log in first'),
+        content: const Text('Log in from the Account tab to open a shop.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -92,10 +109,10 @@ class _MarketplaceViewState extends State<MarketplaceView>
   String _sort = 'featured';
 
   static const _sorts = {
-    'featured': 'Top listings first',
-    'freshest': 'Freshest (AI)',
-    'price_low': 'Price: low to high',
-    'price_high': 'Price: high to low',
+    'featured': 'Top first',
+    'freshest': 'Freshest',
+    'price_low': 'Cheapest',
+    'price_high': 'Most expensive',
     'newest': 'Newest',
   };
 
@@ -153,28 +170,16 @@ class _MarketplaceViewState extends State<MarketplaceView>
     super.build(context);
     // Rebuild every row when dark mode flips (rows built while hidden keep old colours).
     final dark = context.watch<ThemeController>().isDark;
-    final verified = _listings
-        .where((l) => l.aiCheck?.isVerified ?? false)
-        .length;
-
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         key: ValueKey(dark),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 90),
         children: [
           _sellBanner(),
           const SizedBox(height: 12),
           _filters(),
-          const SizedBox(height: 6),
-          if (!_loading && _error == null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8, left: 2),
-              child: Text(
-                '${_listings.length} listings · $verified AI-verified',
-                style: TextStyle(fontSize: 12, color: context.mutedText),
-              ),
-            ),
+          const SizedBox(height: 14),
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(40),
@@ -183,7 +188,7 @@ class _MarketplaceViewState extends State<MarketplaceView>
           else if (_error != null)
             MarketEmpty(
               icon: Icons.cloud_off,
-              title: 'Could not load the market',
+              title: 'Could not load',
               body: _error!,
               action: OutlinedButton(
                 onPressed: _load,
@@ -193,8 +198,8 @@ class _MarketplaceViewState extends State<MarketplaceView>
           else if (_listings.isEmpty)
             MarketEmpty(
               icon: Icons.set_meal,
-              title: 'No fish listed here yet',
-              body: 'Try another city or filter, or be the first to sell.',
+              title: 'No fish here yet',
+              body: 'Try another city or fish.',
               action: FilledButton.icon(
                 onPressed: _sell,
                 icon: const Icon(Icons.add),
@@ -202,166 +207,115 @@ class _MarketplaceViewState extends State<MarketplaceView>
               ),
             )
           else
-            for (final l in _listings)
-              ListingCard(listing: l, onTap: () => _open(l)),
+            for (final (i, l) in _listings.indexed)
+              MaxWidth(
+                child: Rise(
+                  index: i,
+                  child: ListingCard(listing: l, onTap: () => _open(l)),
+                ),
+              ),
         ],
       ),
     );
   }
 
-  Widget _sellBanner() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF00695C), Color(0xFF00897B)],
+  Widget _sellBanner() => MaxWidth(
+    child: PressScale(
+      semanticLabel: 'Sell fish',
+      onTap: _sell,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+        decoration: BoxDecoration(
+          gradient: heroGradient,
+          borderRadius: BorderRadius.circular(22),
         ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.sell, color: Colors.white, size: 30),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Own a fish shop?',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Open your shop on Fish Fresh and let our AI prove your fish is fresh.',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xFF00695C),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-            onPressed: _sell,
-            child: const Text(
-              'Sell fish',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _filters() {
-    InputDecoration deco(String label) => InputDecoration(
-      labelText: label,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-    );
-    return Column(
-      children: [
-        Row(
+        child: Row(
           children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _city,
-                isExpanded: true,
-                decoration: deco('City'),
-                items: [
-                  const DropdownMenuItem(
-                    value: 'all',
-                    child: Text('All cities'),
-                  ),
-                  for (final c in marketCities)
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) {
-                  _city = v!;
-                  _load();
-                },
+            const Icon(Icons.storefront_rounded, color: Colors.white, size: 28),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Text(
+                'Own a fish shop?',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _species,
-                isExpanded: true,
-                decoration: deco('Fish'),
-                items: [
-                  const DropdownMenuItem(value: 'all', child: Text('All fish')),
-                  for (final e in marketSpecies.entries)
-                    DropdownMenuItem(
-                      value: e.key,
-                      child: Text(e.value, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (v) {
-                  _species = v!;
-                  _load();
-                },
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text(
+                'Sell',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF00695C),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            FilterChip(
+      ),
+    ),
+  );
+
+  Widget _filters() => MaxWidth(
+    child: SizedBox(
+      height: 42,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        children: [
+          MenuPill(
+            icon: Icons.place_rounded,
+            value: _city,
+            options: {'all': 'All cities', for (final c in marketCities) c: c},
+            onSelected: (v) {
+              _city = v;
+              _load();
+            },
+          ),
+          MenuPill(
+            icon: Icons.set_meal_rounded,
+            value: _species,
+            options: {'all': 'All fish', ...marketSpecies},
+            onSelected: (v) {
+              _species = v;
+              _load();
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(
               avatar: Icon(
-                Icons.verified,
-                size: 16,
-                color: freshColor(context),
+                Icons.verified_rounded,
+                size: 18,
+                color: context.freshTone.fg,
               ),
-              label: const Text('AI-verified only'),
+              label: const Text('AI checked'),
               selected: _verifiedOnly,
               onSelected: (v) {
                 _verifiedOnly = v;
                 _load();
               },
             ),
-            const Spacer(),
-            PopupMenuButton<String>(
-              tooltip: 'Sort',
-              initialValue: _sort,
-              onSelected: (v) {
-                _sort = v;
-                _load();
-              },
-              itemBuilder: (_) => [
-                for (final e in _sorts.entries)
-                  PopupMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.sort, size: 18, color: context.accentColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      _sorts[_sort]!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: context.accentColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+          ),
+          MenuPill(
+            icon: Icons.swap_vert_rounded,
+            value: _sort,
+            options: _sorts,
+            onSelected: (v) {
+              _sort = v;
+              _load();
+            },
+          ),
+        ],
+      ),
+    ),
+  );
 }
