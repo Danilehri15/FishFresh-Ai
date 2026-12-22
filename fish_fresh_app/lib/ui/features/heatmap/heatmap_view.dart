@@ -1,16 +1,20 @@
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/models/heatmap_model.dart';
+import '../../core/map_style.dart';
 import '../../core/theme.dart';
 import '../../../data/models/market_models.dart';
 import '../../../data/services/marketplace_api_service.dart';
 import '../../core/top_toast.dart';
 import '../../core/ui_kit.dart';
-import '../marketplace/market_widgets.dart' show VerifiedShopIcon, goldColor;
+import '../marketplace/market_widgets.dart' show VerifiedShopIcon;
 import '../marketplace/shop_view.dart';
+import 'heat_layer.dart';
 
 class HeatmapView extends StatefulWidget {
   const HeatmapView({super.key});
@@ -19,10 +23,18 @@ class HeatmapView extends StatefulWidget {
   State<HeatmapView> createState() => _HeatmapViewState();
 }
 
-class _HeatmapViewState extends State<HeatmapView> {
+class _HeatmapViewState extends State<HeatmapView>
+    with SingleTickerProviderStateMixin {
   final ApiService _apiService = ApiService();
   final MapController _mapController = MapController();
+  late final AnimationController _fly;
+  (LatLng, double) _from = (const LatLng(0, 0), 0),
+      _to = (const LatLng(0, 0), 0);
   bool _isLoading = true;
+  late Future<void> _loading;
+  LatLng? _me;
+  bool _open = false; // the Map tab is the one on screen
+  bool _moved = false; // the map already went somewhere, leave it there
   String _selectedCity = 'all';
   List<MarketHeatmapPoint> _heatmapData = [];
   List<MarketShop> _shops = []; // approved marketplace shops
@@ -35,11 +47,38 @@ class _HeatmapViewState extends State<HeatmapView> {
     'Islamabad': 'Islamabad',
     'Rawalpindi': 'Rawalpindi',
   };
+  static const _cityCenters = {
+    'Karachi': LatLng(24.8500, 67.0200),
+    'Lahore': LatLng(31.5500, 74.3300),
+    'Islamabad': LatLng(33.6800, 73.0500),
+    'Rawalpindi': LatLng(33.6000, 73.0500),
+  };
+
+  /// Karachi, Lahore and Islamabad all in view, clear of the buttons.
+  static MapCamera _allCities(math.Point<double> size) => CameraFit.coordinates(
+    coordinates: _cityCenters.values.toList(),
+    padding: const EdgeInsets.fromLTRB(84, 190, 84, 230),
+  ).fit(MapCamera.initialCamera(const MapOptions()).withNonRotatedSize(size));
 
   @override
   void initState() {
     super.initState();
-    _fetchData();
+    _fly = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    )..addListener(_flyStep);
+    _loading = _fetchData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final open = Visibility.of(context);
+    if (open && !_open) {
+      if (_heatmapData.isEmpty && !_isLoading) _loading = _fetchData();
+      if (_me == null) _openNearMe();
+    }
+    _open = open;
   }
 
   Future<void> _fetchData() async {
@@ -64,33 +103,126 @@ class _HeatmapViewState extends State<HeatmapView> {
     }
   }
 
-  void _chooseCity(String city) {
-    setState(() => _selectedCity = city);
-    _mapController.move(_getMapCenter(), _getMapZoom());
-    _fetchData();
+  @override
+  void dispose() {
+    _fly.dispose();
+    super.dispose();
   }
 
-  Future<void> _goToMe() async {
+  /// Glides the map to a place instead of jumping.
+  void _flyTo(LatLng center, double zoom) {
+    _moved = true;
+    final now = _mapController.camera;
+    _from = (now.center, now.zoom);
+    _to = (center, zoom);
+    if (MediaQuery.of(context).disableAnimations) {
+      _mapController.move(center, zoom);
+    } else {
+      _fly.forward(from: 0);
+    }
+  }
+
+  void _flyStep() {
+    final t = Curves.easeInOutCubic.transform(_fly.value);
+    final (a, za) = _from;
+    final (b, zb) = _to;
+    _mapController.move(
+      LatLng(
+        a.latitude + (b.latitude - a.latitude) * t,
+        a.longitude + (b.longitude - a.longitude) * t,
+      ),
+      za + (zb - za) * t,
+    );
+  }
+
+  (LatLng, double) _around(List<LatLng> places) {
+    final view = CameraFit.coordinates(
+      coordinates: places,
+      padding: const EdgeInsets.fromLTRB(80, 130, 80, 130),
+      maxZoom: 15,
+    ).fit(_mapController.camera);
+    return (view.center, view.zoom);
+  }
+
+  void _openGroup(List<LatLng> places) {
+    final (center, zoom) = _around(places);
+    // always go closer, also when the places are almost on top of each other
+    final closer = math.max(zoom, _mapController.camera.zoom + 1);
+    _flyTo(center, math.min(closer, 17));
+  }
+
+  void _chooseCity(String city) {
+    setState(() => _selectedCity = city);
+    final center = _cityCenters[city];
+    if (center != null) {
+      _flyTo(center, 12);
+    } else {
+      final all = _allCities(_mapController.camera.nonRotatedSize);
+      _flyTo(all.center, all.zoom);
+    }
+    _loading = _fetchData();
+  }
+
+  /// Asks for location the way a scan does. Null when it is not allowed.
+  Future<LatLng?> _findMe() async {
+    var allowed = await Geolocator.checkPermission();
+    if (allowed == LocationPermission.denied) {
+      allowed = await Geolocator.requestPermission();
+    }
+    if (allowed == LocationPermission.denied ||
+        allowed == LocationPermission.deniedForever) {
+      return null;
+    }
+    final at = await Geolocator.getCurrentPosition(
+      // a browser may reuse the spot it found a moment ago, that is faster
+      locationSettings: kIsWeb
+          ? WebSettings(
+              accuracy: LocationAccuracy.medium,
+              maximumAge: const Duration(minutes: 5),
+            )
+          : null,
+    ).timeout(const Duration(seconds: 20));
+    final me = LatLng(at.latitude, at.longitude);
+    if (mounted) setState(() => _me = me);
+    return me;
+  }
+
+  /// You and the closest markets in one view. False if none are within 60 km.
+  bool _showNear(LatLng me) {
+    double away(LatLng place) => const Distance()(me, place);
+    final near = _heatmapData.map(marketPlace).where((p) => away(p) < 60000);
+    if (near.isEmpty) return false;
+    final closest = near.toList()..sort((a, b) => away(a).compareTo(away(b)));
+    final (center, zoom) = _around([me, ...closest.take(3)]);
+    _flyTo(center, zoom);
+    return true;
+  }
+
+  /// Opening the Map tab asks for location. If the answer is no, all cities
+  /// simply stay in view.
+  Future<void> _openNearMe() async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw 'Turn on location first.';
+      final me = await _findMe();
+      await _loading;
+      if (me != null && mounted && !_moved) _showNear(me);
+    } catch (_) {}
+  }
+
+  Future<void> _nearMe() async {
+    String? problem;
+    try {
+      final me = await _findMe();
+      if (me == null) {
+        problem = 'Allow location to find markets near you.';
+      } else if (mounted && !_showNear(me)) {
+        _flyTo(me, 12);
+        problem = 'No markets near you yet.';
       }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw 'Allow location to find markets near you.';
-      }
-      final pos = await Geolocator.getCurrentPosition();
-      if (mounted) {
-        _mapController.move(LatLng(pos.latitude, pos.longitude), 14);
-      }
-    } catch (e) {
-      if (mounted) {
-        showTopToast(context, '$e', icon: Icons.location_off_rounded);
-      }
+    } catch (_) {
+      problem = 'Turn on location first.';
+    }
+    if (mounted && problem != null) {
+      showTopToast(context, problem, icon: Icons.location_off_rounded);
     }
   }
 
@@ -282,100 +414,39 @@ class _HeatmapViewState extends State<HeatmapView> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDark;
     return Scaffold(
       body: Stack(
         children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: _getMapCenter(),
-              initialZoom: _getMapZoom(),
-              backgroundColor: context.subtleFill,
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.fish_fresh_app',
-                tileBuilder: dark ? darkModeTileBuilder : null,
-              ),
-              CircleLayer(
-                circles: [
-                  for (final m in _heatmapData)
-                    CircleMarker(
-                      point: LatLng(m.latitude, m.longitude),
-                      color: m.color.withValues(alpha: 0.16),
-                      borderStrokeWidth: 0,
-                      radius: (22 + m.totalScans / 2).clamp(22.0, 44.0),
-                    ),
-                ],
-              ),
-              MarkerLayer(
-                markers: [
-                  for (final m in _heatmapData)
-                    Marker(
-                      point: LatLng(m.latitude, m.longitude),
-                      width: 48,
-                      height: 30,
-                      child: PressScale(
-                        semanticLabel: m.marketName,
-                        onTap: () => _showMarketDetails(m),
-                        child: Container(
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: m.color,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: const [
-                              BoxShadow(color: Colors.black26, blurRadius: 6),
-                            ],
-                          ),
-                          child: Text(
-                            '${(m.avgFreshnessScore * 100).round()}%',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              if (_showShops)
-                MarkerLayer(
-                  markers: [
-                    for (final shop in _shops)
-                      Marker(
-                        point: LatLng(shop.latitude, shop.longitude),
-                        width: 38,
-                        height: 38,
-                        child: PressScale(
-                          semanticLabel: shop.name,
-                          onTap: () => _showShopDetails(shop),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: shop.premium
-                                  ? goldColor
-                                  : const Color(0xFF0A7FA3),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: const [
-                                BoxShadow(color: Colors.black26, blurRadius: 6),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.storefront_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+          LayoutBuilder(
+            builder: (context, box) {
+              final start = _allCities(math.Point(box.maxWidth, box.maxHeight));
+              return FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: start.center,
+                  initialZoom: start.zoom,
+                  backgroundColor: context.subtleFill,
+                  interactionOptions: mapGestures,
+                  onPositionChanged: (_, byHand) {
+                    if (!byHand) return;
+                    _moved = true;
+                    _fly.stop();
+                  },
                 ),
-            ],
+                children: [
+                  const CalmTiles(),
+                  HeatLayer(
+                    markets: _heatmapData,
+                    shops: _showShops ? _shops : const [],
+                    me: _me,
+                    onMarket: _showMarketDetails,
+                    onShop: _showShopDetails,
+                    onGroup: _openGroup,
+                  ),
+                  const MapCredit(alignment: Alignment.bottomCenter),
+                ],
+              );
+            },
           ),
           SafeArea(
             child: Column(
@@ -421,7 +492,7 @@ class _HeatmapViewState extends State<HeatmapView> {
                       fixedSize: const Size(48, 48),
                     ),
                     icon: const Icon(Icons.my_location_rounded),
-                    onPressed: _goToMe,
+                    onPressed: _nearMe,
                   ),
                 ),
               ],
@@ -441,11 +512,7 @@ class _HeatmapViewState extends State<HeatmapView> {
                 : _panel(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _legend('Good', AppTheme.freshGreen),
-                        _legend('Careful', const Color(0xFFE09A1A)),
-                        _legend('Avoid', AppTheme.spoiledRed),
-                      ],
+                      children: [for (final h in Heat.values) _legend(h)],
                     ),
                   ),
           ),
@@ -463,36 +530,27 @@ class _HeatmapViewState extends State<HeatmapView> {
     child: child,
   );
 
-  Widget _legend(String label, Color color) => Padding(
+  Widget _legend(Heat heat) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(color: heat.fill, shape: BoxShape.circle),
+          child: Icon(heat.icon, size: 13, color: heat.ink),
         ),
         const SizedBox(width: 8),
         Text(
-          label,
+          heat.label,
           style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
             color: context.textColor,
           ),
         ),
       ],
     ),
   );
-
-  LatLng _getMapCenter() => switch (_selectedCity) {
-    'Karachi' => const LatLng(24.8500, 67.0200),
-    'Lahore' => const LatLng(31.5500, 74.3300),
-    'Islamabad' => const LatLng(33.6800, 73.0500),
-    'Rawalpindi' => const LatLng(33.6000, 73.0500),
-    _ => const LatLng(30.3753, 69.3451), // Pakistan
-  };
-
-  double _getMapZoom() => _selectedCity == 'all' ? 5.5 : 12;
 }

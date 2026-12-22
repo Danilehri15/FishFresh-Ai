@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../data/models/market_models.dart';
 import '../../../data/repositories/app_provider.dart';
 import '../../../data/services/marketplace_api_service.dart';
+import '../../core/map_style.dart';
 import '../../core/theme.dart';
 import '../../core/ui_kit.dart';
 import 'listing_detail_view.dart';
@@ -159,17 +160,10 @@ class _ShopViewState extends State<ShopView> {
                           options: MapOptions(
                             initialCenter: LatLng(s.latitude, s.longitude),
                             initialZoom: 15,
+                            interactionOptions: mapGestures,
                           ),
                           children: [
-                            TileLayer(
-                              urlTemplate:
-                                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName:
-                                  'com.example.fish_fresh_app',
-                              tileBuilder: context.isDark
-                                  ? darkModeTileBuilder
-                                  : null,
-                            ),
+                            const CalmTiles(),
                             MarkerLayer(
                               markers: [
                                 Marker(
@@ -185,6 +179,7 @@ class _ShopViewState extends State<ShopView> {
                                 ),
                               ],
                             ),
+                            const MapCredit(),
                           ],
                         ),
                       ),
