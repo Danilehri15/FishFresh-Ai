@@ -394,12 +394,30 @@ class _HeatmapViewState extends State<HeatmapView>
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  'From ${market.totalScans} '
-                  '${market.totalScans == 1 ? 'scan' : 'scans'}: '
-                  '${market.freshCount} fresh, ${market.spoiledCount} spoiled',
-                  style: TextStyle(fontSize: 14, color: ctx.mutedText),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    _CountBox(
+                      market.totalScans,
+                      market.totalScans == 1 ? 'scan' : 'scans',
+                      Icons.photo_camera_rounded,
+                      ctx.blueTone,
+                    ),
+                    const SizedBox(width: 10),
+                    _CountBox(
+                      market.freshCount,
+                      'fresh',
+                      Icons.check_circle_rounded,
+                      ctx.freshTone,
+                    ),
+                    const SizedBox(width: 10),
+                    _CountBox(
+                      market.spoiledCount,
+                      'spoiled',
+                      Icons.cancel_rounded,
+                      ctx.redTone,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -548,6 +566,61 @@ class _HeatmapViewState extends State<HeatmapView>
           ),
         ),
       ],
+    ),
+  );
+}
+
+/// A coloured box with one number in it, counting up when it opens.
+class _CountBox extends StatelessWidget {
+  final int count;
+  final String label;
+  final IconData icon;
+  final Tone tone;
+  const _CountBox(this.count, this.label, this.icon, this.tone);
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        decoration: BoxDecoration(
+          color: tone.bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: tone.fg.withValues(alpha: 0.28)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: tone.fg),
+            const SizedBox(height: 8),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: count.toDouble()),
+              duration: MediaQuery.of(context).disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, _) => Text(
+                '${v.round()}',
+                style: TextStyle(
+                  fontSize: 26,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: tone.fg,
+                ),
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: tone.fg,
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }
