@@ -1,4 +1,4 @@
-"""The fish helper.
+"""FishBot, the chat in the app.
 
 1. An AI service, when CHAT_API_KEY is set on the server. The start of the key
    tells which service it belongs to, so a free key from Groq, Google Gemini,
@@ -6,7 +6,7 @@
 2. Without a key: our own answers (fish_answers.py) for the common questions,
    and Pollinations' open service for the rest. That one gives only 1 answer
    every 45 seconds to everybody on the same network.
-3. When no AI answers: our own answers again. The helper never shows an error.
+3. When no AI answers: our own answers again. FishBot never shows an error.
 """
 import json
 import os
@@ -40,7 +40,7 @@ MAX_WAIT_SECONDS = 32  # the app stops waiting after 40
 MAX_QUESTION = 1000    # characters
 MAX_HISTORY = 6        # earlier messages sent along, so "it" has a meaning
 
-INSTRUCTION = """You are the fish helper in Fish Fresh, an app from Pakistan that checks fish with a photo.
+INSTRUCTION = """You are FishBot, the assistant in Fish Fresh, an app from Pakistan that checks fish with a photo.
 Answer questions about fish: cooking, storing, freshness, buying, prices, health and fishing rules. Other simple questions get a short answer too.
 
 Rules:
@@ -48,6 +48,7 @@ Rules:
 - Answer in the language of the question: English, Urdu or Roman Urdu.
 - Use "- " for lists and **bold** for important words. No headings, tables or links.
 - Be safe: raw fish 1-2 days in a home fridge, at most 2 hours outside (1 hour in hot weather). Fish that smells sour or like ammonia must not be eaten, cooking does not make it safe.
+- Fresh fish: clear eyes that stand out, red gills, firm meat, shiny skin, mild sea smell. Bad fish: cloudy sunken eyes, brown or grey gills, soft meat, sour smell.
 - Fishing ban: sea in Sindh 1 June to 31 July, rivers in Punjab 1 June to 31 August (rod and long line allowed). The dates can change.
 - For the price of these fish use only the numbers below. For any other fish say that the app has no price for it.
 - If you are not sure, say so.
@@ -61,20 +62,28 @@ class ChatbotService:
         self.key = os.getenv("CHAT_API_KEY", "").strip()
         self.service = next(((url, models) for start, url, models in AI_SERVICES if self.key.startswith(start)), None)
         if self.key and not self.service:
-            print("[Fish helper] CHAT_API_KEY is set, but it is not a Groq, Gemini, OpenRouter or Pollinations key.")
+            print("[FishBot] CHAT_API_KEY is set, but it is not a Groq, Gemini, OpenRouter or Pollinations key.")
 
     def handle_query(self, query: str, current_species: Optional[str] = None,
                      history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         query = query.strip()[:MAX_QUESTION]
         ready = own_answer(query, current_species)
         if self.service or ready is None:
-            reply = self._ask_ai(query, current_species, history or [])
+            reply = self._ask_ai(query, ready, current_species, history or [])
             if reply:
                 return {"reply": reply, "category": "ai_response"}
         return {"reply": ready or NO_ANSWER, "category": "ready_answer"}
 
-    def _ask_ai(self, query: str, species: Optional[str], history: List[Dict[str, Any]]) -> Optional[str]:
-        messages = [{"role": "system", "content": INSTRUCTION + prices_in_words()}]
+    def _ask_ai(self, query: str, ready: Optional[str], species: Optional[str],
+                history: List[Dict[str, Any]]) -> Optional[str]:
+        rules = INSTRUCTION + prices_in_words()
+        if ready:
+            rules += f"\n\nChecked facts for this question, build the answer on them:\n{ready}"
+        if re.search(r"[\u0600-\u06FF]", query):
+            rules += "\n\nWrite this answer in Urdu script."
+        else:
+            rules += "\n\nWrite this answer with English letters only: in English, or in Roman Urdu when the question is in Roman Urdu."
+        messages = [{"role": "system", "content": rules}]
         messages += [{"role": m["role"], "content": str(m.get("content", ""))[:MAX_QUESTION]}
                      for m in history[-MAX_HISTORY:] if m.get("role") in ("user", "assistant")]
         if species in SPECIES_METADATA_MAP:
@@ -91,7 +100,7 @@ class ChatbotService:
                 if reply:
                     return reply
             except Exception as e:  # busy, out of free answers, offline: try the next one
-                print(f"[Fish helper] {model}: {str(e)[:120]}")
+                print(f"[FishBot] {model}: {str(e)[:120]}")
         return None
 
     def _ways(self) -> Iterator[Tuple[str, str, str]]:
@@ -107,7 +116,7 @@ class ChatbotService:
             body["max_tokens"] = 1200
         if "api.groq.com" in url:  # think a little, and only send the answer
             body["reasoning_effort"] = "low" if "gpt-oss" in model else "none"
-        headers = {"Content-Type": "application/json", "User-Agent": "FishFresh/1.0"}
+        headers = {"Content-Type": "application/json", "User-Agent": "chat-client/1.0"}
         if key:
             headers["Authorization"] = f"Bearer {key}"
         req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)

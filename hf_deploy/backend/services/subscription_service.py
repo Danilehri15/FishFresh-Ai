@@ -38,13 +38,13 @@ class SubscriptionService:
                 "Real-time Species Identification (8 Classes)",
                 "Multi-Organ Freshness & Biological Shelf-Life",
                 "Live Market Prices Cross-Check (PKR/kg)",
-                "AI Fishery & Recipe Chatbot Assistant"
+                "FishBot: answers about fish and recipes"
             ] if tier == "FREE" else [
                 "Unlimited Daily AI Fish Scans",
                 "Priority GPU Inference Pipeline",
                 "Export Full Commercial Quality Reports (PDF/CSV)",
                 "Real-Time Wholesale Market Price Alert Feeds",
-                "24/7 Unlimited AI Fishery Chatbot Access"
+                "24/7 unlimited FishBot answers"
             ]
         }
 

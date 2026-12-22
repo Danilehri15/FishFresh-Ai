@@ -1,6 +1,6 @@
 """Ready answers to the questions people ask most.
 
-The fish helper uses them when no AI service can be reached, so it never shows
+FishBot uses them when no AI service can be reached, so it never shows
 an error. Safety times follow the US FDA / USDA advice for fish at home. The
 fishing ban dates are the yearly ones of Sindh (sea) and Punjab (rivers).
 """
@@ -131,7 +131,7 @@ Not sure? Take a photo of the whole fish on Home and the app checks it."""),
 - You see its name, how fresh it is and how long it keeps."""),
 ]
 
-GREETING = "Hi! Ask me about cooking, storing or buying fish. For example: \"How do I know if a fish is fresh?\""
+GREETING = "Hi, I'm FishBot! Ask me about cooking, storing or buying fish. For example: \"How do I know if a fish is fresh?\""
 THANKS = "You're welcome! Enjoy your fish."
 NO_ANSWER = """I can't answer that one right now. I can help with:
 - Recipes, like Lahori fried fish or fish curry
@@ -184,7 +184,7 @@ def own_answer(question: str, last_scan: Optional[str] = None) -> Optional[str]:
     if named:
         info = SPECIES_METADATA_MAP[named]
         return f"**{info['display_name']}** (*{info['scientific_name']}*)\n{info['description']}\n\n{prices_in_words(named)}"
-    if _has(r"^(hi+|hello|hey|hy|sala+m|a+s+a?lam|aoa|good (morning|evening|afternoon))\b", q):
+    if _has(r"^(hi+|hello|hey|hy|sala+m|a+s+a?lam|aoa|good (morning|evening|afternoon))\b|who are you|your name|(tum|aap) kaun", q):
         return GREETING
     if _has(r"\bthank|\bthanks|shukria|\bok(ay)?\b", q):
         return THANKS

@@ -74,7 +74,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     return Scaffold(
       body: FadeIndexedStack(index: _currentIndex, children: _screens),
       floatingActionButton: PressScale(
-        semanticLabel: 'Ask the fish helper',
+        semanticLabel: 'Ask FishBot',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ChatbotView()),

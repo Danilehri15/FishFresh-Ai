@@ -133,7 +133,11 @@ class _ChatbotViewState extends State<ChatbotView> {
     _scrollToBottom();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Fish helper')),
+      appBar: AppBar(
+        toolbarHeight: 68,
+        titleSpacing: 4,
+        title: const _FishBotTitle(),
+      ),
       body: SafeArea(
         top: false,
         child: MaxWidth(
@@ -213,7 +217,7 @@ class _ChatbotViewState extends State<ChatbotView> {
   Widget _bubble(ChatMessage msg, {bool first = false}) {
     final mine = msg.isUser;
     final text = first && !mine
-        ? 'Hi! Ask me about cooking, storing or buying fish.'
+        ? "Hi, I'm FishBot! Ask me about cooking, storing or buying fish."
         : msg.text;
     const round = Radius.circular(22);
     const tip = Radius.circular(6);
@@ -245,6 +249,55 @@ class _ChatbotViewState extends State<ChatbotView> {
               : Text.rich(_renderMarkdown(text, style)),
         ),
       ),
+    );
+  }
+}
+
+/// The logo fish, the name and what it is for.
+class _FishBotTitle extends StatelessWidget {
+  const _FishBotTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Image.asset(
+          'assets/branding/app_logo.png',
+          width: 42,
+          height: 42,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'FishBot',
+                style: TextStyle(
+                  fontSize: 21,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                  color: context.headingColor,
+                ),
+              ),
+              Text(
+                'Your smart fish assistant',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
+                  color: context.mutedText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
