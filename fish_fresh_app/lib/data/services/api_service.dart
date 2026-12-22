@@ -98,6 +98,9 @@ class ApiService {
     }
   }
 
+  /// The last messages, so that "how long can I keep it?" makes sense.
+  final List<Map<String, String>> _chat = [];
+
   Future<Map<String, dynamic>> sendChatMessage(
     String query, {
     String? speciesId,
@@ -108,24 +111,28 @@ class ApiService {
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'query': query, 'current_species': speciesId}),
+            body: jsonEncode({
+              'query': query,
+              'current_species': speciesId,
+              'history': _chat,
+            }),
           )
           .timeout(const Duration(seconds: 40));
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final answer = jsonDecode(response.body) as Map<String, dynamic>;
+        _chat.addAll([
+          {'role': 'user', 'content': query},
+          {'role': 'assistant', 'content': '${answer['reply']}'},
+        ]);
+        if (_chat.length > 6) _chat.removeRange(0, _chat.length - 6);
+        return answer;
       }
-      return {
-        'reply': 'Unable to connect to AI Fishery Assistant.',
-        'category': 'error',
-      };
-    } catch (e) {
-      return {
-        'reply':
-            'Network connection issue. Please ensure the backend is running.',
-        'category': 'error',
-      };
-    }
+    } catch (_) {}
+    return {
+      'reply': "I can't connect right now. Check your internet and try again.",
+      'category': 'error',
+    };
   }
 
   Future<UserSubscription> fetchSubscriptionStatus({

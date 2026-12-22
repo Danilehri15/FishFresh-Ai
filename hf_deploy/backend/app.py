@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, UploadFile, Query, HTTPException, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from backend.services.ai_engine import AIEngine, SPECIES_METADATA_MAP
 from backend.services.market_price_service import MarketPriceService, current_retail_price
@@ -67,6 +67,7 @@ class LoginRequest(BaseModel):
 class ChatRequest(BaseModel):
     query: str
     current_species: Optional[str] = None
+    history: List[Dict[str, Any]] = []
 
 class UpgradeRequest(BaseModel):
     user_id: str = "default_user"
@@ -190,7 +191,8 @@ def check_fair_price(payload: FairPriceCheckRequest):
 
 @app.post("/api/chat")
 def fishery_chatbot(payload: ChatRequest):
-    return chatbot_service.handle_query(query=payload.query, current_species=payload.current_species)
+    return chatbot_service.handle_query(query=payload.query, current_species=payload.current_species,
+                                        history=payload.history)
 
 @app.get("/api/subscription/status")
 def get_subscription_status(user_id: str = "default_user"):
