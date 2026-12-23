@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/ui_kit.dart';
 import 'fish_scan_overlay.dart';
 import 'result_view.dart';
+import '../../core/camera_capture_view.dart';
 import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
@@ -26,6 +27,17 @@ class _ScannerViewState extends State<ScannerView> {
   String _selectedFileName = '';
   Future<void> _pickImage(ImageSource source) async {
     try {
+      if (source == ImageSource.camera) {
+        // Our own camera: goes straight to the crop screen.
+        final photo = await takePhotoAndCrop(context, title: 'Crop fish photo');
+        if (photo == null || !mounted) return;
+        setState(() {
+          _originalBytes = photo.original;
+          _selectedImageBytes = photo.cropped;
+          _selectedFileName = photo.name;
+        });
+        return;
+      }
       final XFile? file = await _picker.pickImage(
         source: source,
         maxWidth: 1024,

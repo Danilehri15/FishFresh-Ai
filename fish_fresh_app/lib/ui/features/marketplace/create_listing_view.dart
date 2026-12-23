@@ -14,6 +14,7 @@ import '../scan/fish_scan_overlay.dart';
 import 'listing_detail_view.dart';
 import 'market_widgets.dart';
 import 'shop_apply_view.dart';
+import '../../core/camera_capture_view.dart';
 import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
@@ -73,6 +74,17 @@ class _CreateListingViewState extends State<CreateListingView> {
 
   Future<void> _pick(ImageSource src) async {
     try {
+      if (src == ImageSource.camera) {
+        // Our own camera: goes straight to the crop screen.
+        final photo = await takePhotoAndCrop(context, title: 'Crop fish photo');
+        if (photo == null || !mounted) return;
+        setState(() {
+          _original = photo.original;
+          _photo = photo.cropped;
+          _filename = photo.name;
+        });
+        return;
+      }
       final f = await _picker.pickImage(
         source: src,
         maxWidth: 1280,
