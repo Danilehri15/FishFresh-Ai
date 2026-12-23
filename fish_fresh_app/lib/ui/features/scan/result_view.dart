@@ -156,6 +156,9 @@ class ResultView extends StatelessWidget {
     );
   }
 
+  bool get _drawing => result.rejectionReason == 'drawing';
+  bool get _unclear => result.photoNote != null;
+
   Widget _noFish(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -163,9 +166,13 @@ class ResultView extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: Pill(
-            'No fish found',
-            context.redTone,
-            icon: Icons.search_off_rounded,
+            _drawing
+                ? 'Not a real fish'
+                : _unclear
+                ? 'Not checked'
+                : 'No fish found',
+            _unclear ? context.amberTone : context.redTone,
+            icon: _unclear ? Icons.blur_on_rounded : Icons.search_off_rounded,
           ),
         ),
       ),
@@ -173,7 +180,11 @@ class ResultView extends StatelessWidget {
       Rise(
         index: 1,
         child: Text(
-          'We could not see a fish',
+          _drawing
+              ? 'This looks like a drawing'
+              : _unclear
+              ? 'The photo is not clear'
+              : 'We could not see a fish',
           style: TextStyle(
             fontSize: 25,
             fontWeight: FontWeight.w800,
@@ -186,7 +197,10 @@ class ResultView extends StatelessWidget {
       Rise(
         index: 2,
         child: Text(
-          'Take a close, clear photo of the whole fish.',
+          _drawing
+              ? 'Take a photo of a real fish.'
+              : result.photoNote ??
+                    'Take a close, clear photo of the whole fish.',
           style: TextStyle(fontSize: 15, color: context.mutedText),
         ),
       ),
@@ -210,6 +224,7 @@ class ResultView extends StatelessWidget {
     final verdict = verdictOf(result);
     final tone = verdict.tone(context);
     final spoiled = verdict == Verdict.spoiled;
+    final unclear = verdict == Verdict.unclear;
     final unknown = sp.isUnknownSpecies;
     final old = DateTime.now().difference(result.scannedAt).inHours >= 24;
     final name = sp.isUnknownSpecies
@@ -263,7 +278,15 @@ class ResultView extends StatelessWidget {
           ),
           gap: 18,
         ),
-        if (unknown)
+        if (unclear)
+          block(
+            _Note(
+              icon: Icons.blur_on_rounded,
+              tone: context.amberTone,
+              text: result.photoNote!,
+            ),
+          )
+        else if (unknown)
           block(
             _Note(
               icon: Icons.help_rounded,
@@ -288,7 +311,7 @@ class ResultView extends StatelessWidget {
               text: 'Do not eat this fish.',
             ),
           )
-        else if (sh != null)
+        else if (sh != null && !unclear)
           block(
             Row(
               children: [
@@ -313,17 +336,19 @@ class ResultView extends StatelessWidget {
             ),
           ),
         // A price for a fish we could not name would be a guess.
-        if (mp != null && !unknown && !spoiled) block(_PriceCard(mp)),
+        if (mp != null && !unknown && !spoiled && !unclear) block(_PriceCard(mp)),
         block(
           MoreDetails(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DetailRow(
-                  'Freshness',
-                  '${(fr.freshnessProbability * 100).round()}%',
-                ),
-                DetailRow('Quality', fr.qualityGrade),
+                if (!unclear) ...[
+                  DetailRow(
+                    'Freshness',
+                    '${(fr.freshnessProbability * 100).round()}%',
+                  ),
+                  DetailRow('Quality', fr.qualityGrade),
+                ],
                 if (!unknown) ...[
                   DetailRow(
                     'Sure about the name',
@@ -347,7 +372,7 @@ class ResultView extends StatelessWidget {
                             ))
                     _GuessBar(p),
                 ],
-                if (sh != null && sh.recommendation.isNotEmpty) ...[
+                if (sh != null && !unclear && sh.recommendation.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
                     sh.recommendation,
@@ -364,11 +389,13 @@ class ResultView extends StatelessWidget {
           gap: 20,
         ),
         block(
-          spoiled
+          spoiled || unclear
               ? ElevatedButton.icon(
                   onPressed: () => Navigator.maybePop(context),
                   icon: const Icon(Icons.photo_camera_rounded),
-                  label: const Text('Scan another fish'),
+                  label: Text(
+                    unclear ? 'Take a clearer photo' : 'Scan another fish',
+                  ),
                 )
               : ElevatedButton.icon(
                   onPressed: () => Navigator.push(

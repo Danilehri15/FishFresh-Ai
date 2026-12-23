@@ -89,6 +89,27 @@ def _softmax(z: np.ndarray) -> np.ndarray:
     return e / e.sum(axis=-1, keepdims=True)
 
 
+# Sharpness of the 6 sharpest of 64 parts of the photo. 99% of normal photos score
+# above 5.9; the same photos blurred on purpose score below 3.
+BLURRY_BELOW = 5.0
+DARK_BELOW = 60  # brightness (0-255) of the brightest 1% of the photo
+
+
+def photo_problem(photo: Image.Image) -> Optional[str]:
+    """A short note when nobody could judge the freshness from this photo."""
+    grey = photo.convert("L")
+    scale = 400 / max(grey.size)
+    grey = grey.resize([max(24, round(side * scale)) for side in grey.size], Image.LANCZOS)
+    a = np.asarray(grey, dtype=np.float32)
+    if np.quantile(a, 0.99) < DARK_BELOW:
+        return "The photo is too dark. Take one in good light to check the freshness."
+    edges = 4 * a[1:-1, 1:-1] - a[:-2, 1:-1] - a[2:, 1:-1] - a[1:-1, :-2] - a[1:-1, 2:]
+    parts = [part.std() for row in np.array_split(edges, 8, axis=0) for part in np.array_split(row, 8, axis=1)]
+    if np.mean(np.sort(parts)[-6:]) < BLURRY_BELOW:
+        return "The photo is blurry. Take a clear one to check the freshness."
+    return None
+
+
 HORSE_MACKEREL = 1  # its place in species_detection_labels.json
 
 
@@ -132,6 +153,11 @@ class SpeciesJudge:
         if first.argmax() == HORSE_MACKEREL and first.max() >= 0.90 and chances[8] < 0.97:
             return np.append(first, 0.0)
         return chances
+
+    def is_drawing(self, features: np.ndarray) -> bool:
+        """Drawings, cartoons and icons of a fish (learned on 1,492 of them)."""
+        z = float(features @ self.d["draw_w"] + self.d["draw_b"])
+        return 1 / (1 + np.exp(-np.clip(z, -30, 30))) >= self.d["draw_from"]
 
     def is_sea_animal(self, features: np.ndarray, other_fish: float) -> bool:
         """Dolphins, squid, penguins ... look like fish to the fish check. They are
@@ -417,6 +443,7 @@ class AIEngine:
 
         with Image.open(io.BytesIO(image_bytes)) as pil_img:
             photo = pil_img.convert("RGB")
+        note = photo_problem(photo)
         batch = self._batch(photo)
 
         # 1. The first species network, and the general features of the photo
@@ -434,13 +461,15 @@ class AIEngine:
 
         # 3. Which fish is it, or is it another one?
         is_unknown = bool(species_preds.max() < UNKNOWN_SPECIES_THRESHOLD)
+        is_drawing = False
         if self.judge is not None and features is not None and not is_non_fish:
             try:
                 w, h = photo.size
                 middle = self._batch(photo, box=(0.09 * w, 0.09 * h, 0.91 * w, 0.91 * h))
                 chances = self.judge(species_preds, batch, middle, features)
                 other = float(chances[8])
-                is_non_fish = self.judge.is_sea_animal(features, other)
+                is_drawing = note is None and self.judge.is_drawing(features)
+                is_non_fish = is_drawing or self.judge.is_sea_animal(features, other)
                 is_unknown = other >= self.judge.unknown_from
                 species_preds = chances[:8]
             except Exception as e:  # the first network's answer still counts
@@ -452,12 +481,16 @@ class AIEngine:
         species_info = SPECIES_METADATA_MAP.get(species_key, {})
 
         if is_non_fish:
+            message = "No clear fish detected in this image. Please upload a clear, close-up photo of a whole raw fish."
+            if is_drawing:
+                message = "This looks like a drawing. Please take a photo of a real fish."
             return {
                 "image_file": filename,
                 "status": "REJECTED",
                 "is_fish": False,
-                "reason": "Non-fish image detected.",
-                "message": "No clear fish detected in this image. Please upload a clear, close-up photo of a whole raw fish.",
+                "reason": "drawing" if is_drawing else "Non-fish image detected.",
+                "message": message,
+                "photo_note": note,
                 "recommendation": "Place the whole raw fish in the photo: clear, close-up and in good light."
             }
 
@@ -483,7 +516,7 @@ class AIEngine:
         # 5. Shelf-Life Engine
         shelf_life = self.estimate_shelf_life(fresh_prob, species_key)
 
-        return {
+        result = {
             "image_file": filename,
             "status": "SUCCESS",
             "is_fish": True,
@@ -514,6 +547,9 @@ class AIEngine:
                 "recommendation": shelf_life["storage_guidance"],
             }
         }
+        if note:  # not saved and not on the heatmap, because only SUCCESS is
+            result.update(status="UNCLEAR_PHOTO", photo_note=note)
+        return result
 
 
 

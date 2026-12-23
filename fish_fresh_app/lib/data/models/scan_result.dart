@@ -8,6 +8,9 @@ class ScanResponse {
   final FreshnessData? freshness;
   final ShelfLifeData? shelfLife;
   final MarketPriceComparison? marketPrice;
+
+  /// Set when the photo is too blurry or too dark to judge the freshness.
+  final String? photoNote;
   final DateTime scannedAt;
 
   ScanResponse({
@@ -20,6 +23,7 @@ class ScanResponse {
     this.freshness,
     this.shelfLife,
     this.marketPrice,
+    this.photoNote,
     DateTime? scannedAt,
   }) : scannedAt = scannedAt ?? DateTime.now();
 
@@ -37,6 +41,7 @@ class ScanResponse {
         message:
             json['message'] ??
             'Please upload a clear, close-up photo of a whole raw fish.',
+        photoNote: json['photo_note'],
         scannedAt: scannedAt,
       );
     }
@@ -57,6 +62,7 @@ class ScanResponse {
       marketPrice: json['market_price_info'] != null
           ? MarketPriceComparison.fromJson(json['market_price_info'])
           : null,
+      photoNote: json['photo_note'],
       scannedAt: scannedAt,
     );
   }

@@ -142,7 +142,7 @@ def ai_check_from_prediction(result: Dict[str, Any], listed_species: str) -> Dic
     """Turn AIEngine.predict() output into the badge stored on a listing."""
     if result.get("status") != "SUCCESS":
         return {"status": "not_fish", "checked_at": _now(),
-                "message": "Our AI could not find a clear whole fish in this photo."}
+                "message": result.get("photo_note") or "Our AI could not find a clear whole fish in this photo."}
     sd, fd = result["species_detection"], result["freshness_detection"]
     sl = result.get("shelf_life_estimation") or {}
     fresh_pct = float(fd["freshness_probability"]) * 100
