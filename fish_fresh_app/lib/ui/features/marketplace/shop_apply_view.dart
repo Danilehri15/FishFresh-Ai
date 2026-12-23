@@ -14,6 +14,7 @@ import '../../core/map_style.dart';
 import '../../core/theme.dart';
 import '../../core/ui_kit.dart';
 import 'market_widgets.dart';
+import '../../core/camera_capture_view.dart';
 import '../../core/crop_loader.dart';
 import '../../core/top_toast.dart';
 
@@ -111,8 +112,25 @@ class _ShopApplyViewState extends State<ShopApplyView> {
         ),
       ),
     );
-    if (src == null) return;
+    if (src == null || !mounted) return;
     try {
+      if (src == ImageSource.camera) {
+        // Our own camera: goes straight to the crop screen.
+        final photo = await takePhotoAndCrop(
+          context,
+          title: front ? 'Crop CNIC: front' : 'Crop CNIC: back',
+          idCard: true,
+        );
+        if (photo == null || !mounted) return;
+        setState(() {
+          if (front) {
+            _cnicFront = photo.cropped;
+          } else {
+            _cnicBack = photo.cropped;
+          }
+        });
+        return;
+      }
       final f = await ImagePicker().pickImage(
         source: src,
         maxWidth: 1600,
