@@ -1,10 +1,14 @@
 // How long the app says a fish keeps: never longer than the official advice
 // for raw fish (2 days in the fridge, 2 hours outside).
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fish_fresh_app/data/models/market_models.dart';
 import 'package:fish_fresh_app/data/models/scan_result.dart';
+import 'package:fish_fresh_app/ui/core/theme.dart';
+import 'package:fish_fresh_app/ui/features/scan/result_view.dart';
 import 'package:fish_fresh_app/ui/features/scan/scan_labels.dart';
+import 'package:fish_fresh_app/ui/features/scan/scan_tile.dart';
 
 ScanResponse _scan(double fresh, int fridge, int outside, {int ago = 0}) =>
     ScanResponse.fromJson({
@@ -28,10 +32,68 @@ ScanResponse _scan(double fresh, int fridge, int outside, {int ago = 0}) =>
 
 void main() {
   test('fresh, eat soon and spoiled', () {
-    expect(verdictOf(_scan(0.95, 48, 2)), Verdict.fresh);
-    expect(verdictOf(_scan(0.66, 48, 2)), Verdict.fresh);
-    expect(verdictOf(_scan(0.6, 24, 1)), Verdict.eatSoon);
-    expect(verdictOf(_scan(0.2, 0, 0)), Verdict.spoiled);
+    for (final (scan, verdict, soon) in [
+      (_scan(0.95, 48, 2), Verdict.fresh, false),
+      (_scan(0.6, 24, 1), Verdict.fresh, true),
+      (_scan(0.2, 0, 0), Verdict.spoiled, false),
+      // Scanned yesterday: less than a day left. Then its time is over.
+      (_scan(0.95, 48, 2, ago: 30), Verdict.fresh, true),
+      (_scan(0.95, 48, 2, ago: 72), Verdict.fresh, false),
+      // A phone whose clock is behind
+      (_scan(0.6, 24, 1, ago: -3), Verdict.fresh, true),
+    ]) {
+      expect(verdictOf(scan), verdict, reason: scanSummary(scan));
+      expect(eatSoon(scan), soon, reason: scanSummary(scan));
+    }
+  });
+
+  testWidgets('"Eat soon" stands below "Fresh" in the report', (tester) async {
+    Future<void> open(ScanResponse scan) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: ResultView(key: UniqueKey(), result: scan),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open(_scan(0.6, 24, 1));
+    final fresh = tester.getRect(find.text('Fresh'));
+    final soon = tester.getRect(find.text('Eat soon'));
+    expect(soon.top, greaterThan(fresh.bottom));
+    expect(find.text('Spoiled'), findsNothing);
+
+    await open(_scan(0.95, 48, 2));
+    expect(find.text('Fresh'), findsOneWidget);
+    expect(find.text('Eat soon'), findsNothing);
+
+    await open(_scan(0.2, 0, 0));
+    expect(find.text('Spoiled'), findsOneWidget);
+    expect(find.text('Fresh'), findsNothing);
+    expect(find.text('Eat soon'), findsNothing);
+  });
+
+  testWidgets('and in the list of scans', (tester) async {
+    Future<void> show(ScanResponse scan) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(body: ScanTile(scan)),
+      ),
+    );
+
+    await show(_scan(0.6, 24, 1));
+    expect(
+      tester.getRect(find.text('Eat soon')).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.text('Fresh, 1 day left')).bottom,
+      ),
+    );
+
+    // Its time is over, so "soon" would be wrong.
+    await show(_scan(0.6, 24, 1, ago: 30));
+    expect(find.text('Fresh when scanned'), findsOneWidget);
+    expect(find.text('Eat soon'), findsNothing);
   });
 
   test('scans saved with the old, too long times are corrected', () {

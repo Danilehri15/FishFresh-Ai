@@ -57,6 +57,17 @@ class ScanTile extends StatelessWidget {
                       color: verdict.tone(context).fg,
                     ),
                   ),
+                  if (eatSoon(scan)) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Eat soon',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: context.amberTone.fg,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

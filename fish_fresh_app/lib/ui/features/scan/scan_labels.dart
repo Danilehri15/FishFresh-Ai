@@ -1,41 +1,40 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../../../data/models/scan_result.dart';
 import '../../core/theme.dart';
 
 /// Short, plain words for a scan, shared by Home, Account and the report.
-enum Verdict { fresh, eatSoon, spoiled, unclear }
-
-/// From this freshness (0 to 1) a fish counts as fresh, below it "eat soon".
-/// The server uses the same number (FRESH_FROM in ai_engine.py).
-const freshFrom = 0.65;
+enum Verdict { fresh, spoiled, unclear }
 
 Verdict verdictOf(ScanResponse scan) {
   if (scan.photoNote != null) return Verdict.unclear;
-  if (!(scan.freshness?.isFresh ?? false)) return Verdict.spoiled;
-  return scan.freshness!.freshnessProbability >= freshFrom
-      ? Verdict.fresh
-      : Verdict.eatSoon;
+  final fresh = scan.freshness?.isFresh ?? false;
+  return fresh ? Verdict.fresh : Verdict.spoiled;
+}
+
+/// Fresh, but with one day or less left: "Eat soon" goes below "Fresh".
+bool eatSoon(ScanResponse scan) {
+  final left = hoursLeft(scan);
+  return verdictOf(scan) == Verdict.fresh && left > 0 && left <= 24;
 }
 
 extension VerdictLook on Verdict {
   String get label => switch (this) {
     Verdict.fresh => 'Fresh',
-    Verdict.eatSoon => 'Eat soon',
     Verdict.spoiled => 'Spoiled',
     Verdict.unclear => 'Not checked',
   };
 
   IconData get icon => switch (this) {
     Verdict.fresh => Icons.check_circle_rounded,
-    Verdict.eatSoon => Icons.schedule_rounded,
     Verdict.spoiled => Icons.do_not_disturb_on_rounded,
     Verdict.unclear => Icons.blur_on_rounded,
   };
 
   Tone tone(BuildContext context) => switch (this) {
     Verdict.fresh => context.freshTone,
-    Verdict.eatSoon => context.amberTone,
     Verdict.spoiled => context.redTone,
     Verdict.unclear => context.amberTone,
   };
@@ -50,15 +49,17 @@ extension VerdictLook on Verdict {
   return (hours, hours == 1 ? 'hour' : 'hours');
 }
 
-/// "Fresh, 2 days left". Counts from when the fish was scanned, so an old
-/// scan never claims the fish is still good.
+/// Fridge hours left, counted from when the fish was scanned.
+int hoursLeft(ScanResponse scan) {
+  final passed = DateTime.now().difference(scan.scannedAt).inHours;
+  return (scan.shelfLife?.refrigeratedHours ?? 0) - max(0, passed);
+}
+
+/// "Fresh, 2 days left". An old scan never claims the fish is still good.
 String scanSummary(ScanResponse scan) {
   final verdict = verdictOf(scan);
-  if (verdict == Verdict.spoiled || verdict == Verdict.unclear) {
-    return verdict.label;
-  }
-  final passed = DateTime.now().difference(scan.scannedAt).inHours;
-  final left = (scan.shelfLife?.refrigeratedHours ?? 0) - passed;
+  if (verdict != Verdict.fresh) return verdict.label;
+  final left = hoursLeft(scan);
   if (left <= 0) return '${verdict.label} when scanned';
   final (n, unit) = timeParts(left);
   return '${verdict.label}, $n $unit left';

@@ -273,7 +273,20 @@ class ResultView extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Pill(verdict.label, tone, icon: verdict.icon, fontSize: 15),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Pill(verdict.label, tone, icon: verdict.icon, fontSize: 15),
+                  if (eatSoon(result)) ...[
+                    const SizedBox(height: 6),
+                    Pill(
+                      'Eat soon',
+                      context.amberTone,
+                      icon: Icons.schedule_rounded,
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
           gap: 18,
