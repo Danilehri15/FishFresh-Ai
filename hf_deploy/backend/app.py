@@ -177,6 +177,17 @@ async def predict_fish_image(
         print(f"[PREDICT ERROR] {tb}")
         raise HTTPException(status_code=500, detail=f"Predict error: {str(e)}")
 
+@app.post("/api/find-fish")
+def find_fish(file: UploadFile = File(...)):
+    """Where the fish is in a small copy of a photo (the website draws the border)."""
+    data = file.file.read(1_000_001)
+    if not data or len(data) > 1_000_000:
+        raise HTTPException(status_code=400, detail="Send a small photo.")
+    try:
+        return {"fish": ai_engine.find_fish(data)}
+    except Exception:
+        raise HTTPException(status_code=400, detail="This photo could not be read.")
+
 @app.get("/api/market-prices")
 def get_market_prices(city: str = "all"):
     return market_service.get_all_prices(city=city)

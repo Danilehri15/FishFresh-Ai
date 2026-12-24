@@ -6,7 +6,7 @@ import '../../core/ui_kit.dart';
 import 'result_view.dart';
 import 'scan_labels.dart';
 
-/// One past scan in a list: photo, name, "Fresh, 5 days left".
+/// One past scan in a list: photo, name, "Fresh, 2 days left".
 class ScanTile extends StatelessWidget {
   final ScanResponse scan;
   final bool showDay;

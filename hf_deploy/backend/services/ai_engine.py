@@ -53,6 +53,10 @@ MAX_SPECIES_CONF_FOR_CATCHALL = 0.60
 FISH_GATE_PATH_NAME = "fish_gate.json"
 TOP1_FISH_MIN_SCORE = 0.15
 
+# From this freshness (0 to 1) a fish counts as fresh; from 0.5 it is "eat soon",
+# below that it is spoiled. The app uses the same number (scan_labels.dart).
+FRESH_FROM = 0.65
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = PROJECT_DIR / "models"
 DEFAULT_IMAGE_SIZE = (224, 224)
@@ -167,6 +171,46 @@ class SpeciesJudge:
         return 1 / (1 + np.exp(-np.clip(z, -30, 30))) >= limit
 
 
+class FreshnessJudge:
+    """How spoiled is the fish? Judged from the fish alone.
+
+    A small network first finds the fish in the photo; only that part goes to
+    the freshness network. The older network saw the whole photo and leaned on
+    the table or ice around the fish, so it failed on photos from other places.
+    """
+
+    def __init__(self, folder: Path):
+        self.finder = TFLiteModel(folder / "fish_finder.tflite")
+        self.network = TFLiteModel(folder / "freshness_fish.tflite")
+
+    def look(self, photo: Image.Image) -> List[float]:
+        """[how sure, left, top, right, bottom], all 0 to 1 over the photo."""
+        small = photo.resize(DEFAULT_IMAGE_SIZE, Image.BILINEAR, reducing_gap=2)
+        return [float(v) for v in self.finder(np.asarray(small, dtype=np.float32)[None])[0][0]]
+
+    def find(self, photo: Image.Image) -> Optional[Tuple[float, float, float, float]]:
+        """Left, top, right, bottom of the fish in pixels, with a little room."""
+        sure, x0, y0, x1, y1 = self.look(photo)
+        if sure < 0.5 or x1 - x0 < 0.08 or y1 - y0 < 0.04:
+            return None
+        w, h = photo.size
+        dx, dy = (x1 - x0) * 0.08, (y1 - y0) * 0.08
+        return max(0.0, x0 - dx) * w, max(0.0, y0 - dy) * h, min(1.0, x1 + dx) * w, min(1.0, y1 + dy) * h
+
+    def __call__(self, photo: Image.Image) -> float:
+        """Chance (0 to 1) that the fish is spoiled, from two looks at it: the
+        whole fish and its middle. One look called more fresh fish spoiled."""
+        x0, y0, x1, y1 = self.find(photo) or (0, 0, *photo.size)
+        dx, dy = (x1 - x0) * 0.12, (y1 - y0) * 0.12
+        odds = 0.0
+        for part in ((x0, y0, x1, y1), (x0 + dx, y0 + dy, x1 - dx, y1 - dy)):
+            fish = photo.resize(DEFAULT_IMAGE_SIZE, Image.BICUBIC, box=part, reducing_gap=2)
+            p = float(self.network(np.asarray(fish, dtype=np.float32)[None])[0].reshape(-1)[0])
+            p = min(max(p, 1e-6), 1 - 1e-6)
+            odds += np.log(p / (1 - p)) / 2
+        return float(1 / (1 + np.exp(-odds)))
+
+
 SPECIES_METADATA_MAP = {
     "rohu": {
         "display_name": "Rohu",
@@ -243,6 +287,7 @@ class AIEngine:
         self.fish_gate_b = 0.0
         self.fish_gate_threshold = 0.5
         self.judge: Optional[SpeciesJudge] = None
+        self.freshness_judge: Optional[FreshnessJudge] = None
         self.species_labels = []
         self.freshness_labels = []
         # LiteRT interpreters are not thread-safe: one scan at a time.
@@ -260,7 +305,17 @@ class AIEngine:
             self.species_labels = json.loads(sp_meta_path.read_text(encoding="utf-8"))["labels"]
             print(f"[AI Engine] Loaded Species Model ({len(self.species_labels)} classes)")
 
-        if fr_path.exists() and fr_meta_path.exists():
+        # FRESHNESS_JUDGE=off on the server goes back to the older network.
+        if os.getenv("FRESHNESS_JUDGE", "on").lower() != "off":
+            try:
+                judge = FreshnessJudge(MODELS_DIR)
+                judge(Image.new("RGB", DEFAULT_IMAGE_SIZE))  # it must also run here, not only load
+                self.freshness_judge = judge
+                print("[AI Engine] Loaded the freshness judge")
+            except Exception as e:
+                print(f"[AI Engine] Freshness judge not available, older network used: {e}")
+
+        if self.freshness_judge is None and fr_path.exists() and fr_meta_path.exists():
             self.freshness_model = TFLiteModel(fr_path)
             self.freshness_labels = json.loads(fr_meta_path.read_text(encoding="utf-8"))["labels"]
             print("[AI Engine] Loaded Freshness Model")
@@ -398,28 +453,29 @@ class AIEngine:
         return False, None, 0.0
 
     def estimate_shelf_life(self, fresh_probability: float, species_key: str) -> Dict[str, Any]:
+        """How long raw fish may be kept, from official food-safety advice:
+          - fridge at 0-4 C: 1 to 2 days, then cook or freeze it (US FDA, USDA);
+          - outside: 2 hours at most, 1 hour when it is hotter than 32 C (US FDA).
+        Fresh fish gets the upper number, fish that is no longer at its best the
+        lower one. The advice is the same for all our fish.
+        https://www.fda.gov/food/buy-store-serve-safe-food/selecting-and-serving-fresh-and-frozen-seafood-safely
+        """
         p = max(0.0, min(1.0, float(fresh_probability)))
 
-        if p >= 0.85:
-            refrig_hours = int(round(120 + (p - 0.85) / 0.15 * 48))  # 120 - 168 hours (~5 to 7 days)
-            ambient_hours = int(round(12 + (p - 0.85) / 0.15 * 6))   # 12 - 18 hours
-            status_category = "Optimal Fresh"
-            guidance = "Prime premium quality. High freshness score. Excellent for cooking immediately or freezing for long-term storage."
-        elif p >= 0.65:
-            refrig_hours = int(round(72 + (p - 0.65) / 0.20 * 48))   # 72 - 120 hours (~3 to 5 days)
-            ambient_hours = int(round(6 + (p - 0.65) / 0.20 * 6))    # 6 - 12 hours
-            status_category = "Good / Consume Soon"
-            guidance = "Safe for consumption with good quality. Recommended to cook within 24-48 hours. Keep chilled on ice (0-4°C)."
+        if p >= FRESH_FROM:
+            refrig_hours, ambient_hours = 48, 2
+            status_category = "Optimal Fresh" if p >= 0.85 else "Good"
+            guidance = ("Keep it in the coldest part of the fridge (0-4°C) and cook it within 2 days, "
+                        "or freeze it today. In hot weather (above 32°C) do not leave it outside for more than 1 hour.")
         elif p >= 0.50:
-            refrig_hours = int(round(24 + (p - 0.50) / 0.15 * 48))   # 24 - 72 hours (~1 to 3 days)
-            ambient_hours = int(round(2 + (p - 0.50) / 0.15 * 4))    # 2 - 6 hours
-            status_category = "Fair / Expiring"
-            guidance = "Early signs of degradation. Consume immediately today. Thoroughly wash with cold water and cook with high heat."
+            refrig_hours, ambient_hours = 24, 1
+            status_category = "Fair / Eat soon"
+            guidance = "It is no longer at its best. Keep it in the fridge (0-4°C) and cook it today, well done."
         else:
             refrig_hours = 0
             ambient_hours = 0
             status_category = "Spoiled / Unsafe"
-            guidance = "Bacterial degradation detected. Fish is spoiled and unsafe for consumption. Discard immediately to prevent foodborne illness."
+            guidance = "This fish looks spoiled. Do not eat it: cooking does not make spoiled fish safe."
 
         return {
             "estimated_refrigerated_hours": refrig_hours,
@@ -428,6 +484,15 @@ class AIEngine:
             "status_category": status_category,
             "storage_guidance": guidance,
         }
+
+    def find_fish(self, image_bytes: bytes) -> Optional[List[float]]:
+        """Where the fish is, for the border on the website. The phone app finds it itself."""
+        if self.freshness_judge is None:
+            return None
+        with Image.open(io.BytesIO(image_bytes)) as pil_img:
+            photo = pil_img.convert("RGB")
+        with self._lock:
+            return [round(v, 4) for v in self.freshness_judge.look(photo)]
 
     def predict(self, image_bytes: bytes, filename: str = "upload.jpg") -> Dict[str, Any]:
         with self._lock:
@@ -438,7 +503,7 @@ class AIEngine:
         return np.asarray(photo.resize(DEFAULT_IMAGE_SIZE, box=box), dtype=np.float32)[None]
 
     def _predict(self, image_bytes: bytes, filename: str) -> Dict[str, Any]:
-        if self.species_model is None or self.freshness_model is None:
+        if self.species_model is None or (self.freshness_judge is None and self.freshness_model is None):
             raise RuntimeError("Models not loaded properly.")
 
         with Image.open(io.BytesIO(image_bytes)) as pil_img:
@@ -505,9 +570,12 @@ class AIEngine:
         ]
 
         # 4. Freshness Inference
-        freshness_raw = float(self.freshness_model(batch)[0].reshape(-1)[0])
-        spoiled_idx = self.freshness_labels.index("spoiled") if "spoiled" in self.freshness_labels else 1
-        spoiled_prob = freshness_raw if spoiled_idx == 1 else (1.0 - freshness_raw)
+        if self.freshness_judge is not None:
+            spoiled_prob = self.freshness_judge(photo)
+        else:
+            freshness_raw = float(self.freshness_model(batch)[0].reshape(-1)[0])
+            spoiled_idx = self.freshness_labels.index("spoiled") if "spoiled" in self.freshness_labels else 1
+            spoiled_prob = freshness_raw if spoiled_idx == 1 else (1.0 - freshness_raw)
         fresh_prob = 1.0 - spoiled_prob
         is_fresh = fresh_prob >= 0.50
         freshness_label = "Fresh" if is_fresh else "Spoiled"

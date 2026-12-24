@@ -1,10 +1,13 @@
 // The fish finder: finds the fish in a photo and in a camera picture, on the
 // device itself.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:fish_fresh_app/ui/core/fish_finder.dart';
 
@@ -154,6 +157,25 @@ void main() {
       );
       expect(live, isNotNull);
       expect(overlap(live!.box, photo.box), greaterThan(0.7));
+    });
+  });
+
+  testWidgets('the website asks the server where the fish is', (t) async {
+    await t.runAsync(() async {
+      final photo = await decodePhoto(_file('assets/species/rohu.jpg'));
+      Future<FoundFish?> ask(int status, Object? fish) => http.runWithClient(
+        () => FishFinder.askServer(photo),
+        () => MockClient((r) async {
+          expect(r.url.path, '/api/find-fish');
+          expect(r.bodyBytes.length, lessThan(60000));
+          return http.Response(jsonEncode({'fish': fish}), status);
+        }),
+      );
+      final found = await ask(200, [0.9, 0.1, 0.2, 0.8, 1]);
+      expect(found!.box, const ui.Rect.fromLTRB(0.1, 0.2, 0.8, 1));
+      expect(await ask(200, [0.2, 0.1, 0.2, 0.8, 1]), isNull);
+      expect(await ask(200, null), isNull);
+      expect(await ask(404, null), isNull);
     });
   });
 

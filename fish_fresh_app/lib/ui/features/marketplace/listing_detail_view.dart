@@ -236,7 +236,8 @@ class _ListingDetailViewState extends State<ListingDetailView> {
       null => l.isMine ? 'Get the Fresh badge' : 'Not checked yet',
       _ when !c.isVerified => 'No clear fish in the photo',
       _ when !c.isFresh => 'Looks spoiled',
-      _ when days > 0 => 'Fresh, about $days days in the fridge',
+      _ when days > 0 =>
+        'Fresh, keeps ${days == 1 ? '1 day' : '$days days'} in the fridge',
       _ => 'Fresh when checked',
     };
     return SoftCard(

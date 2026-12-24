@@ -313,26 +313,31 @@ class ResultView extends StatelessWidget {
           )
         else if (sh != null && !unclear)
           block(
-            Row(
-              children: [
-                Expanded(
-                  child: _TimeTile(
-                    icon: Icons.ac_unit_rounded,
-                    tone: context.blueTone,
-                    hours: sh.refrigeratedHours,
-                    where: 'in the fridge',
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _TimeTile(
+                      icon: Icons.ac_unit_rounded,
+                      tone: context.blueTone,
+                      hours: sh.refrigeratedHours,
+                      where: 'in the fridge',
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _TimeTile(
-                    icon: Icons.thermostat_rounded,
-                    tone: context.amberTone,
-                    hours: sh.ambientHours,
-                    where: 'outside',
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _TimeTile(
+                      icon: Icons.thermostat_rounded,
+                      tone: context.amberTone,
+                      hours: sh.ambientHours,
+                      where: sh.ambientHours > 1
+                          ? 'outside, 1 hour in hot weather'
+                          : 'outside',
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         // A price for a fish we could not name would be a guess.
@@ -453,7 +458,7 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// "7 days in the fridge"; the number counts up when it appears.
+/// "2 days in the fridge"; the number counts up when it appears.
 class _TimeTile extends StatelessWidget {
   final IconData icon;
   final Tone tone;

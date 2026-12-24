@@ -1,6 +1,10 @@
 /// Fish marketplace: listings, shops and the AI freshness badge.
 library;
 
+import 'dart:math' as math;
+
+import 'scan_result.dart';
+
 double _d(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
 class AiCheck {
@@ -46,7 +50,8 @@ class AiCheck {
     freshScore: _d(j['fresh_score']),
     shelfLifeDays: j['shelf_life_days'] == null
         ? null
-        : _d(j['shelf_life_days']),
+        // Checks saved before December 2026 still say up to 7 days.
+        : math.min(_d(j['shelf_life_days']), ShelfLifeData.maxFridgeHours / 24),
     qualityGrade: j['quality_grade'] ?? '',
     message: j['message'] ?? '',
     checkedAt: DateTime.tryParse(j['checked_at'] ?? '')?.toLocal(),

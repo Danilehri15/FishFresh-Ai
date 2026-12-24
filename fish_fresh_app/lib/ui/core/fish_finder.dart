@@ -1,9 +1,14 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart' show CameraImage;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_litert/flutter_litert.dart';
+import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
+
+import 'constants.dart';
 
 /// Where the fish is in a photo. [box] goes from 0 to 1 over the photo.
 class FoundFish {
@@ -13,9 +18,10 @@ class FoundFish {
   const FoundFish(this.sure, this.box, {this.ratio = 1});
 }
 
-/// Finds the fish in a photo or a camera picture, on the device itself
-/// (no internet). It only draws the border and crops: whether it really is
-/// a fish, and which one, is still decided by the server.
+/// Finds the fish in a photo or a camera picture, on the phone itself (no
+/// internet). Browsers cannot run the network well, so the website asks our
+/// server. It is only for the border and the crop: whether it really is a
+/// fish, and which one, is still decided by the scan.
 class FishFinder {
   FishFinder._(this._runner);
 
@@ -25,7 +31,7 @@ class FishFinder {
   /// Below this the border is not shown.
   static const sureFrom = 0.6;
 
-  final IsolateInterpreter _runner;
+  final IsolateInterpreter? _runner; // null on the website
   static Future<FishFinder?>? _shared;
 
   /// The finder, or null when this device cannot run it. The app then works
@@ -33,11 +39,12 @@ class FishFinder {
   static Future<FishFinder?> load() => _shared ??= _load();
 
   static Future<FishFinder?> _load() async {
-    // Browsers cannot run it well enough: the website keeps the crop screen.
-    if (kIsWeb) return null;
+    if (kIsWeb) return FishFinder._(null);
     try {
-      final net = await Interpreter.fromAsset(_asset);
-      net.allocateTensors();
+      final data = await rootBundle.load(_asset);
+      final net = _open(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
       final runner = await IsolateInterpreter.create(address: net.address);
       return FishFinder._(runner);
     } catch (e) {
@@ -46,11 +53,27 @@ class FishFinder {
     }
   }
 
+  /// XNNPACK makes one look about five times faster. A phone that cannot run
+  /// it gets the plain, slower way.
+  static Interpreter _open(Uint8List model) {
+    try {
+      final fast = InterpreterOptions()
+        ..addDelegate(
+          XNNPackDelegate(options: XNNPackDelegateOptions(numThreads: 2)),
+        );
+      return Interpreter.fromBuffer(model, options: fast)..allocateTensors();
+    } catch (e) {
+      debugPrint('Fish finder runs without XNNPACK: $e');
+      return Interpreter.fromBuffer(model)..allocateTensors();
+    }
+  }
+
   /// [rgb]: a 224 x 224 picture, 0 to 255.
   Future<FoundFish?> inPixels(Float32List rgb) async {
-    final input = rgb.reshape([1, side, side, 3]);
+    // Handed over as one block of bytes: much faster than nested lists.
+    final input = rgb.buffer.asUint8List(rgb.offsetInBytes, rgb.lengthInBytes);
     final output = [List.filled(5, 0.0)];
-    await _runner.run(input, output);
+    await _runner!.run(input, output);
     return fishFrom(output.first);
   }
 
@@ -58,7 +81,9 @@ class FishFinder {
   Future<FoundFish?> inPhoto(Uint8List bytes) async {
     final photo = await decodePhoto(bytes);
     try {
-      final found = await inPixels(await _square(photo));
+      final found = _runner == null
+          ? await askServer(photo)
+          : await inPixels(await _square(photo));
       if (found == null) return null;
       return FoundFish(
         found.sure,
@@ -69,6 +94,35 @@ class FishFinder {
       photo.dispose();
     }
   }
+
+  /// Sends a very small copy of the photo to our server. No answer in time
+  /// means no border: then the crop screen opens as usual.
+  @visibleForTesting
+  static Future<FoundFish?> askServer(ui.Image photo) async {
+    final small = await _draw(photo, _all(photo), side, side);
+    final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    small.dispose();
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('${AppConstants.webApiUrl}/api/find-fish'),
+          )
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'file',
+              _jpeg((data!.buffer.asUint8List(), side, side)),
+              filename: 'small.jpg',
+            ),
+          );
+    final answer = await request.send().timeout(const Duration(seconds: 8));
+    if (answer.statusCode != 200) return null;
+    final fish = jsonDecode(await answer.stream.bytesToString())['fish'];
+    if (fish is! List || fish.length != 5) return null;
+    return fishFrom([for (final v in fish) (v as num).toDouble()]);
+  }
+
+  static ui.Rect _all(ui.Image photo) =>
+      ui.Rect.fromLTWH(0, 0, photo.width * 1.0, photo.height * 1.0);
 
   /// Finds the fish in one live camera picture. [turn] is how many degrees
   /// clockwise the picture must be turned to stand upright.
@@ -91,12 +145,7 @@ class FishFinder {
   }
 
   static Future<Float32List> _square(ui.Image photo) async {
-    final small = await _draw(
-      photo,
-      ui.Rect.fromLTWH(0, 0, photo.width * 1.0, photo.height * 1.0),
-      side,
-      side,
-    );
+    final small = await _draw(photo, _all(photo), side, side);
     final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
     small.dispose();
     final px = data!.buffer.asUint8List();

@@ -188,12 +188,18 @@ class ShelfLifeData {
     required this.recommendation,
   });
 
+  /// Raw fish keeps at most 2 days in a home fridge and 2 hours outside (US
+  /// FDA). Scans saved before December 2026 still hold longer times.
+  static const maxFridgeHours = 48, maxOutsideHours = 2;
+
   factory ShelfLifeData.fromJson(Map<String, dynamic> json) {
+    final fridge = (json['storage_refrigerated_hours'] as num?)?.round() ?? 0;
+    final outside = (json['storage_ambient_hours'] as num?)?.round() ?? 0;
+    final hours = fridge < maxFridgeHours ? fridge : maxFridgeHours;
     return ShelfLifeData(
-      refrigeratedHours: json['storage_refrigerated_hours'] ?? 0,
-      refrigeratedDays:
-          (json['storage_refrigerated_days'] as num?)?.toDouble() ?? 0.0,
-      ambientHours: json['storage_ambient_hours'] ?? 0,
+      refrigeratedHours: hours,
+      refrigeratedDays: hours / 24,
+      ambientHours: outside < maxOutsideHours ? outside : maxOutsideHours,
       recommendation: json['recommendation'] ?? 'Keep refrigerated.',
     );
   }
