@@ -63,6 +63,10 @@ class _Camera extends CameraPlatform {
   final CameraImageData frame;
   final Size size;
   int taken = 0;
+  bool hasLight = true;
+  FlashMode light = FlashMode.off;
+  FlashMode? lightOnPhoto;
+  final _errors = StreamController<CameraErrorEvent>.broadcast();
   _Camera._(this.path, this.frame, this.size);
 
   static Future<_Camera> on(String path) async {
@@ -134,8 +138,7 @@ class _Camera extends CameraPlatform {
       );
 
   @override
-  Stream<CameraErrorEvent> onCameraError(int cameraId) =>
-      StreamController<CameraErrorEvent>().stream;
+  Stream<CameraErrorEvent> onCameraError(int cameraId) => _errors.stream;
 
   @override
   Stream<CameraClosingEvent> onCameraClosing(int cameraId) =>
@@ -157,11 +160,17 @@ class _Camera extends CameraPlatform {
   }) => Stream.periodic(const Duration(milliseconds: 60), (_) => frame);
 
   @override
-  Future<void> setFlashMode(int cameraId, FlashMode mode) async {}
+  Future<void> setFlashMode(int cameraId, FlashMode mode) async {
+    light = mode;
+    if (mode == FlashMode.torch && !hasLight) {
+      _errors.add(CameraErrorEvent(cameraId, 'No flash unit')); // as Android
+    }
+  }
 
   @override
   Future<XFile> takePicture(int cameraId) async {
     taken++;
+    lightOnPhoto = light;
     return XFile(path);
   }
 
@@ -287,9 +296,9 @@ void main() {
     });
   });
 
-  testWidgets('gallery: no fish found opens the crop screen', (t) async {
+  testWidgets('gallery: a photo of a person opens the crop screen', (t) async {
+    ImagePickerPlatform.instance = _Gallery('test/not_fish/person.jpg');
     await _onScanPage(t, (wait, uploads) async {
-      ImagePickerPlatform.instance = _Gallery(await _noFish());
       await t.tap(find.text('Gallery'));
       expect(await wait(() => _shown(find.byType(CropPhotoView))), isTrue);
       expect(uploads, isEmpty);
@@ -331,15 +340,69 @@ void main() {
     });
   });
 
-  testWidgets('camera: no fish, no border and no photo', (t) async {
+  testWidgets('camera: the flashlight', (t) async {
     await _onScanPage(t, (wait, uploads) async {
       final camera = await _Camera.on(await _noFish());
       CameraPlatform.instance = camera;
+      final on = find.byTooltip('Turn the light on');
+      final off = find.byTooltip('Turn the light off');
       await t.tap(find.text('Camera'));
-      expect(await wait(() => _shown(find.text('Auto'))), isTrue);
-      await wait(() => camera.taken > 0, ms: 2600);
-      expect(camera.taken, 0);
-      expect(find.byType(FishBorder), findsNothing);
+      expect(await wait(() => _shown(on)), isTrue);
+      expect(camera.light, FlashMode.off);
+      // shot: dark
+      await t.tap(on);
+      expect(await wait(() => _shown(off)), isTrue);
+      expect(camera.light, FlashMode.torch);
+      // shot: light
+      // It lights the photo, but does not shine while the user crops.
+      await t.tap(find.bySemanticsLabel('Take photo'));
+      expect(await wait(() => _shown(find.byType(CropPhotoView))), isTrue);
+      expect(camera.lightOnPhoto, FlashMode.torch);
+      expect(camera.light, FlashMode.off);
+      // Back to take it again: the light is on again.
+      await t.tap(find.byTooltip('Cancel'));
+      expect(await wait(() => camera.light == FlashMode.torch), isTrue);
+      await wait(() => !_shown(find.byType(CropPhotoView)));
+      await t.tap(off);
+      expect(await wait(() => _shown(on)), isTrue);
+      expect(camera.light, FlashMode.off);
     });
   });
+
+  testWidgets('camera without a flashlight: the button goes away', (t) async {
+    await _onScanPage(t, (wait, uploads) async {
+      final camera = await _Camera.on(await _noFish())
+        ..hasLight = false;
+      CameraPlatform.instance = camera;
+      final on = find.byTooltip('Turn the light on');
+      await t.tap(find.text('Camera'));
+      expect(await wait(() => _shown(on)), isTrue);
+      await t.tap(on);
+      final message = find.text('This camera has no flashlight.');
+      expect(await wait(() => _shown(message)), isTrue);
+      expect(on, findsNothing);
+      expect(camera.light, FlashMode.off);
+      await wait(() => !_shown(message));
+    });
+  });
+
+  for (final what in ['a table', 'a person']) {
+    testWidgets('camera: no border and no photo of $what', (t) async {
+      await _onScanPage(t, (wait, uploads) async {
+        final camera = await _Camera.on(
+          what == 'a table' ? await _noFish() : 'test/not_fish/person.jpg',
+        );
+        CameraPlatform.instance = camera;
+        await t.tap(find.text('Camera'));
+        expect(await wait(() => _shown(find.text('Auto'))), isTrue);
+        var border = false;
+        await wait(() {
+          border = border || _shown(find.byType(FishBorder));
+          return border || camera.taken > 0;
+        }, ms: 2600);
+        expect(border, isFalse);
+        expect(camera.taken, 0);
+      });
+    });
+  }
 }

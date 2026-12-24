@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'crop_loader.dart';
 import 'fish_border.dart';
 import 'fish_finder.dart';
+import 'top_toast.dart';
 
 /// A photo taken with the camera and cropped.
 class CapturedPhoto {
@@ -87,15 +88,18 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
   String? _error;
   bool _busy = false;
   bool _released = false; // camera let go while the app was in the background
+  bool _hasLight = false; // whether to show the flashlight button
 
   // Finding the fish by itself.
   static const _holdFor = Duration(milliseconds: 1100);
+  static const _sureAfter = 2; // looks in a row before the border appears
   FishFinder? _finder;
   bool _auto = true;
   bool _looking = false; // one camera picture is being looked at
   DateTime _lastLook = DateTime(0);
   DateTime? _stillSince; // the fish has been in the same place since
   Rect? _fish;
+  int _seen = 0; // looks that found it in the same place, one after another
   int _missed = 0;
   double _held = 0; // 0 to 1: how long the camera was held still
 
@@ -184,12 +188,14 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
     setState(() {
       _controller = c;
       _error = null;
+      _hasLight = c.description.lensDirection == CameraLensDirection.back;
     });
     _look();
   }
 
   void _forget() {
     _fish = null;
+    _seen = 0;
     _stillSince = null;
     _held = 0;
     _missed = 0;
@@ -269,24 +275,27 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
 
   void _track(Rect? box) {
     if (box == null) {
-      // One missed picture is no reason to let the border jump away.
-      if (++_missed >= 3 && _fish != null) setState(_forget);
+      // One missed picture is no reason to let the border jump away. But a
+      // fish that was seen only once was none.
+      if (_fish != null && (++_missed >= 3 || _seen < _sureAfter)) {
+        setState(_forget);
+      }
       return;
     }
     _missed = 0;
     final now = DateTime.now();
     final last = _fish;
-    if (last == null || overlap(last, box) < 0.6) _stillSince = now;
+    final same = last != null && overlap(last, box) >= 0.6;
+    if (!same) _stillSince = now;
     setState(() {
-      _fish = last == null || overlap(last, box) < 0.6
-          ? box
-          : Rect.lerp(last, box, 0.6);
+      _seen = same || _seen >= _sureAfter ? _seen + 1 : 1;
+      _fish = same ? Rect.lerp(last, box, 0.6) : box;
       _held =
           (now.difference(_stillSince!).inMilliseconds /
                   _holdFor.inMilliseconds)
               .clamp(0.0, 1.0);
     });
-    if (_held >= 1) _captureFish();
+    if (_held >= 1 && _seen >= _sureAfter) _captureFish();
   }
 
   /// Takes the photo by itself and cuts the fish out of it.
@@ -329,6 +338,32 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
     _auto ? _look() : _stopLooking();
   }
 
+  /// Switches the flashlight on or off. It stays on for the photo too.
+  Future<void> _setLight(bool on) async {
+    final c = _controller;
+    if (c == null) return;
+    var works = true;
+    try {
+      final before = c.value.errorDescription;
+      await c.setFlashMode(on ? FlashMode.torch : FlashMode.off);
+      if (on) {
+        // Android says a moment later that a camera has no light.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        works = c.value.errorDescription == before;
+        if (!works && c == _controller) await c.setFlashMode(FlashMode.off);
+      }
+    } catch (_) {
+      works = !on;
+    }
+    if (works || !mounted || c != _controller) return;
+    setState(() => _hasLight = false);
+    showTopToast(
+      context,
+      'This camera has no flashlight.',
+      kind: ToastKind.error,
+    );
+  }
+
   String _message(Object e) {
     if (e is CameraException &&
         (e.code.contains('Denied') || e.code.contains('denied'))) {
@@ -340,10 +375,12 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
   Future<void> _capture() async {
     final c = _controller;
     if (c == null || !c.value.isInitialized || _busy) return;
+    final lit = c.value.flashMode == FlashMode.torch;
     setState(() => _busy = true);
     try {
       await _stopLooking();
       final file = await c.takePicture();
+      if (lit) await _setLight(false); // not needed while cropping
       final bytes = await file.readAsBytes();
       Rect? start; // the crop screen starts with the fish selected
       try {
@@ -366,8 +403,10 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       // Crop screen closed: stay here to take the photo again.
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not take the photo. Please try again.')),
+        showTopToast(
+          context,
+          'Could not take the photo. Please try again.',
+          kind: ToastKind.error,
         );
       }
     }
@@ -376,7 +415,8 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       _busy = false;
       _forget();
     });
-    _look();
+    await _look();
+    if (lit) await _setLight(true);
   }
 
   void _switchCamera() {
@@ -430,7 +470,7 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
                         ? const CircularProgressIndicator(color: Colors.white)
                         : CameraPreview(
                             c,
-                            child: _fish == null
+                            child: _fish == null || _seen < _sureAfter
                                 ? null
                                 : FishBorder(
                                     box: _fish!,
@@ -460,22 +500,35 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const SizedBox(width: 48),
+                  if (c != null && _hasLight)
+                    ValueListenableBuilder(
+                      valueListenable: c,
+                      builder: (_, value, _) {
+                        final on = value.flashMode == FlashMode.torch;
+                        return _RoundButton(
+                          on
+                              ? Icons.flashlight_on_rounded
+                              : Icons.flashlight_off_rounded,
+                          on ? 'Turn the light off' : 'Turn the light on',
+                          on: on,
+                          onTap: _busy ? null : () => _setLight(!on),
+                        );
+                      },
+                    )
+                  else
+                    const SizedBox(width: _RoundButton.size),
                   _ShutterButton(
                     busy: _busy,
                     onTap: c == null || _error != null ? null : _capture,
                   ),
-                  SizedBox(
-                    width: 48,
-                    child: _cameras.length > 1
-                        ? IconButton(
-                            icon: const Icon(Icons.flip_camera_android_rounded,
-                                color: Colors.white, size: 30),
-                            tooltip: 'Switch camera',
-                            onPressed: _busy ? null : _switchCamera,
-                          )
-                        : null,
-                  ),
+                  if (_cameras.length > 1)
+                    _RoundButton(
+                      Icons.flip_camera_android_rounded,
+                      'Switch camera',
+                      onTap: _busy ? null : _switchCamera,
+                    )
+                  else
+                    const SizedBox(width: _RoundButton.size),
                 ],
               ),
             ),
@@ -528,6 +581,34 @@ class _AutoSwitch extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A button beside the photo button. Yellow while it is [on].
+class _RoundButton extends StatelessWidget {
+  static const size = 54.0;
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback? onTap;
+  const _RoundButton(this.icon, this.label, {this.on = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final front = on ? const Color(0xFF3A2A00) : Colors.white;
+    final back = on ? const Color(0xFFFFD54A) : Colors.white24;
+    return IconButton(
+      icon: Icon(icon, size: 28),
+      tooltip: label,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(size),
+        foregroundColor: front,
+        backgroundColor: back,
+        disabledForegroundColor: front,
+        disabledBackgroundColor: back,
+      ),
+    );
+  }
 }
 
 class _ShutterButton extends StatelessWidget {

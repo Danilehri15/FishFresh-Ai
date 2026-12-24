@@ -49,17 +49,32 @@ Future<(Uint8List, Uint8List, Uint8List, int, int)> _asCamera(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('the finder and the gatekeeper must both say "fish"', () {
+    bool agree(double finder, double gatekeeper) =>
+        FishFinder.agree([(finder, gatekeeper)]);
+    expect(agree(0.9, 0.9), isTrue);
+    expect(agree(0.4, 0.99), isTrue); // the gatekeeper is very sure
+    expect(agree(0.9, 0.55), isTrue); // the finder is very sure
+    expect(agree(0.4, 0.6), isFalse); // both are guessing
+    expect(agree(1, 0.45), isFalse); // one can never overrule the other
+    expect(agree(0.05, 0.99), isFalse);
+    // Fooled in one of three looks: no fish.
+    expect(
+      FishFinder.agree([(0.65, 0.93), (0.5, 0.01), (0.55, 0.02)]),
+      isFalse,
+    );
+    // Not sure in one of three looks: still a fish.
+    expect(FishFinder.agree([(0.9, 0.99), (0.8, 0.98), (0.4, 0.4)]), isTrue);
+  });
+
   test('an unsure or tiny answer is no fish', () {
-    expect(fishFrom([0.2, 0.1, 0.1, 0.9, 0.9]), isNull);
+    expect(fishFrom([0.1, 0.1, 0.1, 0.9, 0.9]), isNull);
     expect(fishFrom([0.9, 0.5, 0.5, 0.52, 0.9]), isNull);
     expect(fishFrom([0.9, -0.1, 0.2, 1.1, 0.8])!.box.right, 1.0);
   });
 
-  test('a photo may be less sure than the live camera', () {
-    const unsure = [0.45, 0.2, 0.2, 0.8, 0.6];
-    expect(fishFrom(unsure), isNull);
-    final fish = fishFrom(unsure, from: FishFinder.photoFrom)!;
-    // Then the whole photo is scanned, but only the fish is shown.
+  test('not so sure: only the fish is shown, the whole photo scanned', () {
+    final fish = fishFrom([0.45, 0.2, 0.2, 0.8, 0.6])!;
     expect(scanPart(fish), const ui.Rect.fromLTRB(0, 0, 1, 1));
     expect(borderOf(fish).width, lessThan(0.7));
     expect(roomyPart(fish).width, inInclusiveRange(0.7, 0.99));
@@ -152,7 +167,7 @@ void main() {
       final bytes = _file(f.path);
       final photo = (await finder.inPhoto(bytes))!;
       final (y, u, v, w, h) = await _asCamera(bytes);
-      final live = await finder.inPixels(
+      final live = await finder.inPixels([
         rgbFromYuv(
           width: w,
           height: h,
@@ -164,7 +179,7 @@ void main() {
           uvStep: 1,
           turn: 90,
         ),
-      );
+      ]);
       expect(live, isNotNull);
       expect(overlap(live!.box, photo.box), greaterThan(0.7));
     });
@@ -183,9 +198,33 @@ void main() {
       );
       final found = await ask(200, [0.9, 0.1, 0.2, 0.8, 1]);
       expect(found!.box, const ui.Rect.fromLTRB(0.1, 0.2, 0.8, 1));
-      expect(await ask(200, [0.2, 0.1, 0.2, 0.8, 1]), isNull);
+      expect(await ask(200, [0.39, 0.1, 0.2, 0.8, 1]), isNull);
+      expect(await ask(200, [0.0, 0.1, 0.2, 0.8, 1]), isNull); // a person
       expect(await ask(200, null), isNull);
       expect(await ask(404, null), isNull);
+    });
+  });
+
+  // NASA's portrait of Eileen Collins, a cup of coffee and a cat: free test
+  // pictures from scikit-image. They are turned and cut in many ways, as a
+  // camera would see them.
+  testWidgets('no border on people, things and animals', (t) async {
+    await t.runAsync(() async {
+      final finder = (await FishFinder.load())!;
+      for (final name in ['person', 'cup', 'cat']) {
+        final photo = File('test/not_fish/$name.jpg').readAsBytesSync();
+        for (final part in const [
+          ui.Rect.fromLTRB(0, 0, 1, 1),
+          ui.Rect.fromLTRB(0, 0, 0.7, 0.7),
+          ui.Rect.fromLTRB(0.3, 0, 1, 0.7),
+          ui.Rect.fromLTRB(0, 0.3, 0.7, 1),
+          ui.Rect.fromLTRB(0.3, 0.3, 1, 1),
+          ui.Rect.fromLTRB(0.2, 0.3, 0.9, 0.7),
+        ]) {
+          final fish = await finder.inPhoto(await cutOut(photo, part));
+          expect(fish, isNull, reason: '$name, $part');
+        }
+      }
     });
   });
 
@@ -194,7 +233,7 @@ void main() {
       final finder = (await FishFinder.load())!;
       final grey = Float32List(FishFinder.side * FishFinder.side * 3)
         ..fillRange(0, FishFinder.side * FishFinder.side * 3, 120);
-      expect(await finder.inPixels(grey), isNull);
+      expect(await finder.inPixels([grey]), isNull);
     });
   });
 }

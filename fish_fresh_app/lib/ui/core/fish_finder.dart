@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart' show CameraImage;
@@ -19,23 +20,30 @@ class FoundFish {
 }
 
 /// Finds the fish in a photo or a camera picture, on the phone itself (no
-/// internet). Browsers cannot run the network well, so the website asks our
-/// server. It is only for the border and the crop: whether it really is a
-/// fish, and which one, is still decided by the scan.
+/// internet). Two networks must agree, so people and things get no border: the
+/// finder says where the fish is, and the gatekeeper (the same one the server
+/// uses for a scan) says whether there is a fish at all. Browsers cannot run
+/// them well, so the website asks our server, which does the same.
 class FishFinder {
-  FishFinder._(this._runner);
+  FishFinder._(this._finder, this._gatekeeper);
 
-  static const _asset = 'assets/models/fish_finder.tflite';
   static const side = 224;
 
-  /// Below this the live camera shows no border.
+  /// Below this the finder saw no fish.
+  static const foundFrom = 0.2;
+
+  /// The same for our server's answer on the website. The server says 0 when
+  /// its gatekeeper sees no fish.
+  static const serverFrom = 0.4;
+
+  /// How sure both networks must be together, see [agree].
+  static const together = 1.1;
+
+  /// From here on the finder is sure enough to scan only the fish instead of
+  /// the whole photo.
   static const sureFrom = 0.6;
 
-  /// A single photo gets only one look, so there it may be less sure. The scan
-  /// still turns away photos without a fish.
-  static const photoFrom = 0.4;
-
-  final IsolateInterpreter? _runner; // null on the website
+  final IsolateInterpreter? _finder, _gatekeeper; // null on the website
   static Future<FishFinder?>? _shared;
 
   /// The finder, or null when this device cannot run it. The app then works
@@ -43,18 +51,24 @@ class FishFinder {
   static Future<FishFinder?> load() => _shared ??= _load();
 
   static Future<FishFinder?> _load() async {
-    if (kIsWeb) return FishFinder._(null);
+    if (kIsWeb) return FishFinder._(null, null);
     try {
-      final data = await rootBundle.load(_asset);
-      final net = _open(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      return FishFinder._(
+        await _network('fish_finder'),
+        await _network('fish_check'),
       );
-      final runner = await IsolateInterpreter.create(address: net.address);
-      return FishFinder._(runner);
     } catch (e) {
       debugPrint('Fish finder not available: $e');
       return null;
     }
+  }
+
+  static Future<IsolateInterpreter> _network(String name) async {
+    final data = await rootBundle.load('assets/models/$name.tflite');
+    final net = _open(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+    return IsolateInterpreter.create(address: net.address);
   }
 
   /// XNNPACK makes one look about five times faster. A phone that cannot run
@@ -72,22 +86,50 @@ class FishFinder {
     }
   }
 
-  /// [rgb]: a 224 x 224 picture, 0 to 255.
-  Future<FoundFish?> inPixels(Float32List rgb, {double from = sureFrom}) async {
-    // Handed over as one block of bytes: much faster than nested lists.
-    final input = rgb.buffer.asUint8List(rgb.offsetInBytes, rgb.lengthInBytes);
-    final output = [List.filled(5, 0.0)];
-    await _runner!.run(input, output);
-    return fishFrom(output.first, from: from);
+  /// Looks at one or more pictures of the same thing, each 224 x 224 and 0 to
+  /// 255. The first one says where the fish is.
+  Future<FoundFish?> inPixels(List<Float32List> pictures) async {
+    FoundFish? fish;
+    final looks = <(double, double)>[];
+    for (final rgb in pictures) {
+      // Handed over as one block of bytes: much faster than nested lists.
+      final input = rgb.buffer.asUint8List(rgb.offsetInBytes, rgb.lengthInBytes);
+      final place = [List.filled(5, 0.0)], isFish = [List.filled(1, 0.0)];
+      await _finder!.run(input, place);
+      fish ??= fishFrom(place.first);
+      if (fish == null) return null;
+      await _gatekeeper!.run(input, isFish);
+      looks.add((place.first.first, isFish.first.first));
+    }
+    return agree(looks) ? fish : null;
+  }
+
+  /// Whether the finder and the gatekeeper (both 0 to 1) agree on a fish, on
+  /// average over all [looks]. The gatekeeper must say "fish" by itself, and
+  /// together they must be sure: the less sure the finder is, the surer the
+  /// gatekeeper has to be.
+  @visibleForTesting
+  static bool agree(List<(double, double)> looks) {
+    var finder = 0.0, gatekeeper = 0.0;
+    double odds(double p) {
+      final q = p.clamp(1e-6, 1 - 1e-6);
+      return math.log(q / (1 - q)) / looks.length;
+    }
+
+    for (final (a, b) in looks) {
+      finder += odds(a);
+      gatekeeper += odds(b);
+    }
+    return gatekeeper >= 0 && 1.5 * finder + gatekeeper >= together;
   }
 
   /// Finds the fish in a photo file (JPEG, PNG, ...).
   Future<FoundFish?> inPhoto(Uint8List bytes) async {
     final photo = await decodePhoto(bytes);
     try {
-      final found = _runner == null
+      final found = _finder == null
           ? await askServer(photo)
-          : await inPixels(await _square(photo), from: photoFrom);
+          : await inPixels(await _looks(photo));
       if (found == null) return null;
       return FoundFish(
         found.sure,
@@ -124,7 +166,7 @@ class FishFinder {
     if (fish is! List || fish.length != 5) return null;
     return fishFrom([
       for (final v in fish) (v as num).toDouble(),
-    ], from: photoFrom);
+    ], from: serverFrom);
   }
 
   static ui.Rect _all(ui.Image photo) =>
@@ -135,7 +177,7 @@ class FishFinder {
   Future<FoundFish?> inCamera(CameraImage frame, int turn) {
     final p = frame.planes;
     if (p.length < 3) return Future.value();
-    return inPixels(
+    return inPixels([
       rgbFromYuv(
         width: frame.width,
         height: frame.height,
@@ -147,11 +189,33 @@ class FishFinder {
         uvStep: p[1].bytesPerPixel ?? 1,
         turn: turn,
       ),
-    );
+    ]);
   }
 
-  static Future<Float32List> _square(ui.Image photo) async {
-    final small = await _draw(photo, _all(photo), side, side);
+  /// The photo as it is, a little closer, and as in a mirror. One look alone
+  /// is sometimes fooled, for example by a print on somebody's shirt. (The
+  /// camera looks again and again anyway.)
+  static Future<List<Float32List>> _looks(ui.Image photo) async {
+    final all = _all(photo);
+    final whole = await _square(photo, all);
+    final closer = await _square(
+      photo,
+      ui.Rect.fromCenter(
+        center: all.center,
+        width: all.width * 0.9,
+        height: all.height * 0.9,
+      ),
+    );
+    final mirrored = Float32List(whole.length);
+    for (var i = 0; i < side * side; i++) {
+      final from = (i ~/ side * side + side - 1 - i % side) * 3;
+      mirrored.setRange(i * 3, i * 3 + 3, whole, from);
+    }
+    return [whole, closer, mirrored];
+  }
+
+  static Future<Float32List> _square(ui.Image photo, ui.Rect part) async {
+    final small = await _draw(photo, part, side, side);
     final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
     small.dispose();
     final px = data!.buffer.asUint8List();
@@ -166,21 +230,20 @@ class FishFinder {
 }
 
 /// The network answers [sure, left, top, right, bottom].
-FoundFish? fishFrom(List<double> a, {double from = FishFinder.sureFrom}) {
+FoundFish? fishFrom(List<double> a, {double from = FishFinder.foundFrom}) {
   final box = ui.Rect.fromLTRB(
     a[1].clamp(0.0, 1.0),
     a[2].clamp(0.0, 1.0),
     a[3].clamp(0.0, 1.0),
     a[4].clamp(0.0, 1.0),
   );
-  if (a[0] < from || box.width < 0.08 || box.height < 0.04) {
-    return null;
-  }
+  if (a[0] < from || box.width < 0.08 || box.height < 0.04) return null;
   return FoundFish(a[0], box);
 }
 
 /// A camera picture (YUV 4:2:0) as the small upright RGB square the network
-/// reads. Only the pixels that are needed are converted.
+/// reads. Each of its pixels is the average of 3 x 3 points: single points
+/// would look grainy, unlike the photos the networks learned from.
 Float32List rgbFromYuv({
   required int width,
   required int height,
@@ -193,22 +256,36 @@ Float32List rgbFromYuv({
   required int turn,
   int side = FishFinder.side,
 }) {
+  const n = 3;
+  final way = turn % 360;
+  final lying = way == 90 || way == 270; // its columns are our rows
+  // For every point along a side of the square: where it is in the camera's
+  // picture, across and down.
+  Int32List points(int length, bool backwards) {
+    final out = Int32List(side * n);
+    for (var i = 0; i < out.length; i++) {
+      final at = (i + 0.5) / out.length;
+      out[i] = ((backwards ? 1 - at : at) * length).floor();
+    }
+    return out;
+  }
+
+  final xs = points(width, way == 180 || way == 270);
+  final ys = points(height, way == 90 || way == 180);
   final out = Float32List(side * side * 3);
   var k = 0;
   for (var row = 0; row < side; row++) {
-    final b = (row + 0.5) / side;
     for (var col = 0; col < side; col++) {
-      final a = (col + 0.5) / side;
-      // (a, b) in the upright picture -> (fx, fy) in the camera's picture
-      final (fx, fy) = switch (turn % 360) {
-        90 => (b, 1 - a),
-        180 => (1 - a, 1 - b),
-        270 => (1 - b, a),
-        _ => (a, b),
-      };
-      final px = (fx * width).floor(), py = (fy * height).floor();
-      final uv = (py >> 1) * uvRow + (px >> 1) * uvStep;
-      final yy = y[py * yRow + px].toDouble();
+      final x = (lying ? row : col) * n, down = (lying ? col : row) * n;
+      var light = 0;
+      for (var j = 0; j < n; j++) {
+        final line = ys[down + j] * yRow;
+        for (var i = 0; i < n; i++) {
+          light += y[line + xs[x + i]];
+        }
+      }
+      final yy = light / (n * n);
+      final uv = (ys[down + 1] >> 1) * uvRow + (xs[x + 1] >> 1) * uvStep;
       final uu = u[uv] - 128.0, vv = v[uv] - 128.0;
       out[k++] = (yy + 1.402 * vv).clamp(0.0, 255.0);
       out[k++] = (yy - 0.344136 * uu - 0.714136 * vv).clamp(0.0, 255.0);

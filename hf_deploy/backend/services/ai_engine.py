@@ -38,18 +38,22 @@ SPECIES_VETO_CONF = 0.95
 MAX_FISH_MASS_FOR_CATCHALL = 0.02
 MAX_SPECIES_CONF_FOR_CATCHALL = 0.60
 
-# --- Fish / not-fish layer (models/fish_gate.json) ---
-# A linear layer on MobileNetV3Large's 1280-d image features, trained on 4,114
-# fish and 8,534 non-fish photos (COCO + Caltech-101). On 5,000 other non-fish
-# photos the old rules above let 21.3% through; this lets 1.6% through, while
-# accepting 98.8% of unseen photos of our fish (old rules: 91.8%).
-# A photo is a fish if the layer says so, OR ImageNet's top-1 label is a fish
-# category (keeps more fish species we were never trained on, e.g. bass) AND
-# the layer gives it at least TOP1_FISH_MIN_SCORE. That second condition stops
-# human faces / selfies: ImageNet calls many face close-ups "tench" (its tench
-# photos are mostly anglers holding the fish). On 4,000 face photos (LFW) it
-# cut faces getting through from 1.1% to 0.3%, with no change on real fish
-# (iNaturalist 98.6%, market photos 98.7%, held-out training fish 98.8%).
+# --- Fish / not-fish check (models/fish_gate.json) ---
+# Three linear layers on MobileNetV3Large's 1280-d image features, trained on
+# about 20,000 photos: people, hands, phones, 700 kinds of things, sea animals
+# and 600 kinds of fish, also turned, dark, blurry and grainy. One layer knows
+# people and things, one crabs, lobsters and shrimps, one other sea animals
+# (not dolphins and whales: turning them away cost too many real fish). Every
+# layer must say "a fish", so the least sure one counts. The phone app uses the
+# same check (assets/models/fish_check.tflite).
+# A photo is a fish if the check says so, OR ImageNet's top-1 label is a fish
+# category (keeps more fish species we were never trained on) AND the check
+# gives it at least TOP1_FISH_MIN_SCORE. That second condition stops human
+# faces: ImageNet calls many face close-ups "tench" (its tench photos are
+# mostly anglers holding the fish).
+# On photos kept out of the training, compared with the one layer before: no
+# selfie gets through (before 1.0%), other things 1.4% (before 2.4%), fish of
+# other species 92% (before 81%), photos from fish markets 99% (before 92%).
 FISH_GATE_PATH_NAME = "fish_gate.json"
 TOP1_FISH_MIN_SCORE = 0.15
 
@@ -325,10 +329,11 @@ class AIEngine:
             self.gatekeeper_model = TFLiteModel(MODELS_DIR / "fish_gate_mobilenetv3.tflite")
             print("[AI Engine] Loaded General Vision Gatekeeper Model")
             gate = json.loads((MODELS_DIR / FISH_GATE_PATH_NAME).read_text(encoding="utf-8"))
-            self.fish_gate_w = np.asarray(gate["weights"], dtype=np.float32)
-            self.fish_gate_b = float(gate["bias"])
+            layers = gate.get("layers") or [gate]
+            self.fish_gate_w = np.asarray([l["weights"] for l in layers], dtype=np.float32)
+            self.fish_gate_b = np.asarray([l["bias"] for l in layers], dtype=np.float32)
             self.fish_gate_threshold = float(gate["threshold"])
-            print("[AI Engine] Loaded fish / not-fish layer")
+            print(f"[AI Engine] Loaded the fish / not-fish check ({len(layers)} layers)")
         except Exception as e:
             print(f"[AI Engine] Notice on Gatekeeper: {e}")
 
@@ -371,7 +376,8 @@ class AIEngine:
         return self.gatekeeper_decision(probs, species_conf)
 
     def fish_gate_score(self, features: np.ndarray) -> float:
-        z = float(np.dot(features.astype(np.float32), self.fish_gate_w) + self.fish_gate_b)
+        # Every layer must say "a fish": one knows people and things, one crabs, one other sea animals.
+        z = float(np.min(self.fish_gate_w @ features.astype(np.float32) + self.fish_gate_b))
         return 1.0 / (1.0 + np.exp(-max(-30.0, min(30.0, z))))
 
     def fish_gate_decision(self, features: np.ndarray, probs: np.ndarray) -> Tuple[bool, Optional[str], float]:
@@ -486,13 +492,21 @@ class AIEngine:
         }
 
     def find_fish(self, image_bytes: bytes) -> Optional[List[float]]:
-        """Where the fish is, for the border on the website. The phone app finds it itself."""
+        """[sure, left, top, right, bottom] of the fish, for the border on the website.
+
+        "sure" is 0 when the fish check says there is no fish, so people and things get no
+        border. The phone app does both steps itself.
+        """
         if self.freshness_judge is None:
             return None
         with Image.open(io.BytesIO(image_bytes)) as pil_img:
             photo = pil_img.convert("RGB")
         with self._lock:
-            return [round(v, 4) for v in self.freshness_judge.look(photo)]
+            fish = [round(v, 4) for v in self.freshness_judge.look(photo)]
+            if self.gatekeeper_model is not None and self.fish_gate_w is not None:
+                if self.fish_gate_decision(*self._gate_outputs(self._batch(photo)))[0]:
+                    fish[0] = 0.0
+            return fish
 
     def predict(self, image_bytes: bytes, filename: str = "upload.jpg") -> Dict[str, Any]:
         with self._lock:
