@@ -156,6 +156,8 @@ class ResultView extends StatelessWidget {
     );
   }
 
+  // The server takes it for a drawing. It can be wrong, so we only ask for a
+  // better photo.
   bool get _drawing => result.rejectionReason == 'drawing';
   bool get _unclear => result.photoNote != null;
 
@@ -166,13 +168,13 @@ class ResultView extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: Pill(
-            _drawing
-                ? 'Not a real fish'
+            _drawing || _unclear ? 'Not checked' : 'No fish found',
+            _drawing || _unclear ? context.amberTone : context.redTone,
+            icon: _drawing
+                ? Icons.photo_camera_rounded
                 : _unclear
-                ? 'Not checked'
-                : 'No fish found',
-            _unclear ? context.amberTone : context.redTone,
-            icon: _unclear ? Icons.blur_on_rounded : Icons.search_off_rounded,
+                ? Icons.blur_on_rounded
+                : Icons.search_off_rounded,
           ),
         ),
       ),
@@ -181,7 +183,7 @@ class ResultView extends StatelessWidget {
         index: 1,
         child: Text(
           _drawing
-              ? 'This looks like a drawing'
+              ? 'Please take a clear photo'
               : _unclear
               ? 'The photo is not clear'
               : 'We could not see a fish',
@@ -198,7 +200,7 @@ class ResultView extends StatelessWidget {
         index: 2,
         child: Text(
           _drawing
-              ? 'Take a photo of a real fish.'
+              ? 'Show the whole fish, up close and in good light.'
               : result.photoNote ??
                     'Take a close, clear photo of the whole fish.',
           style: TextStyle(fontSize: 15, color: context.mutedText),

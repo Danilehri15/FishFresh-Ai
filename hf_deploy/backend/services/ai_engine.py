@@ -548,7 +548,7 @@ class AIEngine:
         if is_non_fish:
             message = "No clear fish detected in this image. Please upload a clear, close-up photo of a whole raw fish."
             if is_drawing:
-                message = "This looks like a drawing. Please take a photo of a real fish."
+                message = "Please take a clear photo. Show the whole fish, up close and in good light."
             return {
                 "image_file": filename,
                 "status": "REJECTED",

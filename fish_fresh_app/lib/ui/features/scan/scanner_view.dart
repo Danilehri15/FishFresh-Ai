@@ -222,6 +222,7 @@ class _ScannerViewState extends State<ScannerView>
                 const SizedBox(height: 16),
                 if (_found != null) ...[
                   ElevatedButton.icon(
+                    style: _tall,
                     onPressed: () {
                       _wait.stop();
                       _scanFound();
@@ -229,42 +230,50 @@ class _ScannerViewState extends State<ScannerView>
                     icon: const Icon(Icons.auto_awesome_rounded),
                     label: const Text('Scan now'),
                   ),
-                  const SizedBox(height: 6),
-                  TextButton.icon(
+                  const SizedBox(height: 12),
+                  _ColorButton(
+                    icon: Icons.crop_rounded,
+                    label: 'Crop myself',
+                    tone: context.blueTone,
                     onPressed: _recrop,
-                    icon: const Icon(Icons.crop_rounded, size: 20),
-                    label: const Text('Crop myself'),
                   ),
                 ] else if (_finding) ...[
                   ElevatedButton.icon(
+                    style: _tall,
                     onPressed: null,
                     icon: const Icon(Icons.center_focus_strong_rounded),
                     label: const Text('Looking for the fish…'),
                   ),
                 ] else if (hasPhoto) ...[
                   ElevatedButton.icon(
+                    style: _tall,
                     onPressed: scanning ? null : _runScan,
                     icon: const Icon(Icons.auto_awesome_rounded),
-                    label: Text(scanning ? 'Checking your fish…' : 'Check my fish'),
+                    label: Text(scanning ? 'Scanning your fish…' : 'Scan fish'),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TextButton.icon(
-                        onPressed: scanning
-                            ? null
-                            : () => _pickImage(ImageSource.camera),
-                        icon: const Icon(Icons.photo_camera_outlined, size: 20),
-                        label: const Text('Retake'),
+                      Expanded(
+                        child: _ColorButton(
+                          icon: Icons.photo_camera_rounded,
+                          label: 'Retake',
+                          tone: context.blueTone,
+                          onPressed: scanning
+                              ? null
+                              : () => _pickImage(ImageSource.camera),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      TextButton.icon(
-                        onPressed: scanning
-                            ? null
-                            : () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library_outlined, size: 20),
-                        label: const Text('Gallery'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ColorButton(
+                          icon: Icons.photo_library_rounded,
+                          label: 'Gallery',
+                          tone: context.amberTone,
+                          onPressed: scanning
+                              ? null
+                              : () => _pickImage(ImageSource.gallery),
+                        ),
                       ),
                     ],
                   ),
@@ -275,6 +284,7 @@ class _ScannerViewState extends State<ScannerView>
                       children: [
                         Expanded(
                           child: ElevatedButton.icon(
+                            style: _tall,
                             onPressed: () => _pickImage(ImageSource.camera),
                             icon: const Icon(Icons.photo_camera_rounded),
                             label: const Text('Camera'),
@@ -282,14 +292,11 @@ class _ScannerViewState extends State<ScannerView>
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: context.surfaceColor,
-                              foregroundColor: context.accentColor,
-                            ),
+                          child: _ColorButton(
+                            icon: Icons.photo_library_rounded,
+                            label: 'Gallery',
+                            tone: context.amberTone,
                             onPressed: () => _pickImage(ImageSource.gallery),
-                            icon: const Icon(Icons.photo_library_rounded),
-                            label: const Text('Gallery'),
                           ),
                         ),
                       ],
@@ -426,6 +433,41 @@ class _ScannerViewState extends State<ScannerView>
       ],
     );
   }
+}
+
+final _tall = ElevatedButton.styleFrom(
+  minimumSize: const Size(64, _ColorButton.height),
+);
+
+/// A big button in a soft colour with a thin border, easy to see next to the
+/// green main button.
+class _ColorButton extends StatelessWidget {
+  static const height = 58.0;
+  final IconData icon;
+  final String label;
+  final Tone tone;
+  final VoidCallback? onPressed;
+  const _ColorButton({
+    required this.icon,
+    required this.label,
+    required this.tone,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => ElevatedButton.icon(
+    style: ElevatedButton.styleFrom(
+      minimumSize: const Size(64, height),
+      backgroundColor: tone.bg,
+      foregroundColor: tone.fg,
+      side: onPressed == null
+          ? null
+          : BorderSide(color: tone.fg.withValues(alpha: 0.45), width: 1.5),
+    ),
+    onPressed: onPressed,
+    icon: Icon(icon, size: 24),
+    label: Text(label),
+  );
 }
 
 class _Tip extends StatelessWidget {

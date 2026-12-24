@@ -74,6 +74,28 @@ void main() {
     expect(find.text('Eat soon'), findsNothing);
   });
 
+  testWidgets('a photo taken for a drawing only asks for a clear one', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: ResultView(
+          result: ScanResponse.fromJson({
+            'status': 'REJECTED',
+            'is_fish': false,
+            'reason': 'drawing',
+          }),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Please take a clear photo'), findsOneWidget);
+    expect(find.text('Not checked'), findsOneWidget);
+    expect(find.textContaining('drawing'), findsNothing);
+    expect(find.text('Not a real fish'), findsNothing);
+  });
+
   testWidgets('and in the list of scans', (tester) async {
     Future<void> show(ScanResponse scan) => tester.pumpWidget(
       MaterialApp(
