@@ -26,7 +26,8 @@ class ScannerView extends StatefulWidget {
 class _ScannerViewState extends State<ScannerView>
     with SingleTickerProviderStateMixin {
   final ImagePicker _picker = ImagePicker();
-  Uint8List? _selectedImageBytes;
+  Uint8List? _selectedImageBytes; // what the user sees
+  Uint8List? _scanBytes; // the same fish with more room; null = the same photo
   Uint8List? _originalBytes; // before cropping, so the user can crop again
   String _selectedFileName = '';
 
@@ -73,6 +74,7 @@ class _ScannerViewState extends State<ScannerView>
         setState(() {
           _originalBytes = photo.original;
           _selectedImageBytes = photo.cropped;
+          _scanBytes = photo.forScan;
           _selectedFileName = photo.name;
         });
         if (photo.auto) await _runScan();
@@ -91,6 +93,7 @@ class _ScannerViewState extends State<ScannerView>
           _finding = true;
           _originalBytes = bytes;
           _selectedImageBytes = bytes;
+          _scanBytes = null;
           _selectedFileName = file.name;
         });
         FoundFish? found;
@@ -131,27 +134,30 @@ class _ScannerViewState extends State<ScannerView>
       context,
       original,
       title: 'Crop fish photo',
-      start: found == null ? null : scanPart(found),
+      start: found == null ? null : roomyPart(found),
     );
     if (cropped != null && mounted) {
       setState(() {
         _selectedImageBytes = cropped;
+        _scanBytes = null;
         _forgetFound();
       });
     }
   }
 
-  /// Cuts out the fish that was found and scans it.
+  /// Cuts the photo at the border, shows that part and scans it.
   Future<void> _scanFound() async {
     final found = _found, original = _originalBytes;
     if (found == null || original == null) return;
-    var fish = original;
+    var shown = original;
+    Uint8List? forScan;
     try {
-      fish = await cutOut(original, scanPart(found));
+      (shown, forScan) = await fishPhotos(original, found);
     } catch (_) {} // then the whole photo is scanned
     if (!mounted || _originalBytes != original) return;
     setState(() {
-      _selectedImageBytes = fish;
+      _selectedImageBytes = shown;
+      _scanBytes = forScan;
       _forgetFound();
     });
     await _runScan();
@@ -162,7 +168,10 @@ class _ScannerViewState extends State<ScannerView>
     final state = context.read<AppStateProvider>();
 
     try {
-      final res = await state.scanFishImage(_selectedImageBytes!, _selectedFileName);
+      final res = await state.scanFishImage(
+        _scanBytes ?? _selectedImageBytes!,
+        _selectedFileName,
+      );
       if (mounted && res != null) {
         Navigator.push(
           context,
@@ -378,7 +387,7 @@ class _ScannerViewState extends State<ScannerView>
                 AnimatedBuilder(
                   animation: _wait,
                   builder: (_, _) => FishBorder(
-                    box: withRoom(found.box, room: 0.03),
+                    box: borderOf(found),
                     progress: _wait.value,
                     label: 'Fish found',
                   ),

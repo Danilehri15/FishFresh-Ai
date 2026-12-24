@@ -28,8 +28,12 @@ class FishFinder {
   static const _asset = 'assets/models/fish_finder.tflite';
   static const side = 224;
 
-  /// Below this the border is not shown.
+  /// Below this the live camera shows no border.
   static const sureFrom = 0.6;
+
+  /// A single photo gets only one look, so there it may be less sure. The scan
+  /// still turns away photos without a fish.
+  static const photoFrom = 0.4;
 
   final IsolateInterpreter? _runner; // null on the website
   static Future<FishFinder?>? _shared;
@@ -69,12 +73,12 @@ class FishFinder {
   }
 
   /// [rgb]: a 224 x 224 picture, 0 to 255.
-  Future<FoundFish?> inPixels(Float32List rgb) async {
+  Future<FoundFish?> inPixels(Float32List rgb, {double from = sureFrom}) async {
     // Handed over as one block of bytes: much faster than nested lists.
     final input = rgb.buffer.asUint8List(rgb.offsetInBytes, rgb.lengthInBytes);
     final output = [List.filled(5, 0.0)];
     await _runner!.run(input, output);
-    return fishFrom(output.first);
+    return fishFrom(output.first, from: from);
   }
 
   /// Finds the fish in a photo file (JPEG, PNG, ...).
@@ -83,7 +87,7 @@ class FishFinder {
     try {
       final found = _runner == null
           ? await askServer(photo)
-          : await inPixels(await _square(photo));
+          : await inPixels(await _square(photo), from: photoFrom);
       if (found == null) return null;
       return FoundFish(
         found.sure,
@@ -118,7 +122,9 @@ class FishFinder {
     if (answer.statusCode != 200) return null;
     final fish = jsonDecode(await answer.stream.bytesToString())['fish'];
     if (fish is! List || fish.length != 5) return null;
-    return fishFrom([for (final v in fish) (v as num).toDouble()]);
+    return fishFrom([
+      for (final v in fish) (v as num).toDouble(),
+    ], from: photoFrom);
   }
 
   static ui.Rect _all(ui.Image photo) =>
@@ -160,14 +166,14 @@ class FishFinder {
 }
 
 /// The network answers [sure, left, top, right, bottom].
-FoundFish? fishFrom(List<double> a) {
+FoundFish? fishFrom(List<double> a, {double from = FishFinder.sureFrom}) {
   final box = ui.Rect.fromLTRB(
     a[1].clamp(0.0, 1.0),
     a[2].clamp(0.0, 1.0),
     a[3].clamp(0.0, 1.0),
     a[4].clamp(0.0, 1.0),
   );
-  if (a[0] < FishFinder.sureFrom || box.width < 0.08 || box.height < 0.04) {
+  if (a[0] < from || box.width < 0.08 || box.height < 0.04) {
     return null;
   }
   return FoundFish(a[0], box);
@@ -246,10 +252,25 @@ ui.Rect withRoom(ui.Rect box, {double room = 0.08}) => ui.Rect.fromLTRB(
   (box.bottom + box.height * room).clamp(0.0, 1.0),
 );
 
-/// The part of the photo that is sent for the scan: the fish with room around
-/// it, and never a thin strip. Tighter cuts made the server turn away or
-/// misname more real fish.
-ui.Rect scanPart(FoundFish fish) {
+/// The border drawn on a photo, and the part the user sees from then on.
+ui.Rect borderOf(FoundFish fish) => withRoom(fish.box, room: 0.03);
+
+/// The part of the photo that is sent for the scan. Tighter cuts made the
+/// server turn away or misname more real fish, and when the finder is not so
+/// sure the whole photo gave the best answers.
+ui.Rect scanPart(FoundFish fish) => fish.sure < FishFinder.sureFrom
+    ? const ui.Rect.fromLTRB(0, 0, 1, 1)
+    : roomyPart(fish);
+
+/// The photo inside the border (to show) and the part for the scan.
+Future<(Uint8List, Uint8List)> fishPhotos(
+  Uint8List bytes,
+  FoundFish fish,
+) async =>
+    (await cutOut(bytes, borderOf(fish)), await cutOut(bytes, scanPart(fish)));
+
+/// The fish with room around it, and never a thin strip.
+ui.Rect roomyPart(FoundFish fish) {
   // In units of the photo's height, so width and height can be compared.
   final r = fish.ratio;
   var w = fish.box.width * r * 1.4, h = fish.box.height * 1.4;

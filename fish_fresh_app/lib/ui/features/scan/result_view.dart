@@ -96,7 +96,7 @@ class ResultView extends StatelessWidget {
       picture = Stack(
         fit: StackFit.expand,
         children: [
-          // A blurred copy fills the sides on wide screens.
+          // A blurred copy fills the rest: the whole photo is always shown.
           ImageFiltered(
             imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
             child: Image.memory(
@@ -106,14 +106,15 @@ class ResultView extends StatelessWidget {
               errorBuilder: fallback,
             ),
           ),
-          Image.memory(
-            imageBytes!,
-            fit: MediaQuery.of(context).size.width > 640
-                ? BoxFit.contain
-                : BoxFit.cover,
-            gaplessPlayback: true,
-            semanticLabel: 'Your photo',
-            errorBuilder: fallback,
+          Padding(
+            padding: const EdgeInsets.only(bottom: _overlap),
+            child: Image.memory(
+              imageBytes!,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              semanticLabel: 'Your photo',
+              errorBuilder: fallback,
+            ),
           ),
         ],
       );

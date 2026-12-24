@@ -166,8 +166,7 @@ class _Camera extends CameraPlatform {
   }
 
   @override
-  Widget buildPreview(int cameraId) =>
-      Image.file(File(path), fit: BoxFit.fill);
+  Widget buildPreview(int cameraId) => Image.file(File(path), fit: BoxFit.fill);
 
   @override
   Future<void> dispose(int cameraId) async {}
@@ -245,6 +244,18 @@ Future<void> _onScanPage(
 
 bool _shown(Finder f) => f.evaluate().isNotEmpty;
 
+/// The report shows the part inside the border, not the whole photo.
+Future<void> _reportShowsTheBorder(WidgetTester t) async {
+  final photo = File(_fish).readAsBytesSync();
+  final fish = (await (await FishFinder.load())!.inPhoto(photo))!;
+  final whole = await decodePhoto(photo);
+  final report = t.widget<ResultView>(find.byType(ResultView));
+  final shown = await decodePhoto(report.imageBytes!);
+  final border = borderOf(fish);
+  expect(shown.width, closeTo(border.width * whole.width, 2));
+  expect(shown.height, closeTo(border.height * whole.height, 2));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -259,6 +270,7 @@ void main() {
       // shot: gallery
       expect(await wait(() => _shown(find.byType(ResultView))), isTrue);
       expect(uploads, hasLength(1));
+      await _reportShowsTheBorder(t);
     });
   });
 
@@ -296,6 +308,7 @@ void main() {
       expect(await wait(() => _shown(find.byType(ResultView))), isTrue);
       expect(camera.taken, 1);
       expect(uploads, hasLength(1));
+      await _reportShowsTheBorder(t);
     });
   });
 

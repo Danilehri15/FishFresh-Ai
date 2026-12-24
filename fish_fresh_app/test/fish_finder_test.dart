@@ -55,6 +55,16 @@ void main() {
     expect(fishFrom([0.9, -0.1, 0.2, 1.1, 0.8])!.box.right, 1.0);
   });
 
+  test('a photo may be less sure than the live camera', () {
+    const unsure = [0.45, 0.2, 0.2, 0.8, 0.6];
+    expect(fishFrom(unsure), isNull);
+    final fish = fishFrom(unsure, from: FishFinder.photoFrom)!;
+    // Then the whole photo is scanned, but only the fish is shown.
+    expect(scanPart(fish), const ui.Rect.fromLTRB(0, 0, 1, 1));
+    expect(borderOf(fish).width, lessThan(0.7));
+    expect(roomyPart(fish).width, inInclusiveRange(0.7, 0.99));
+  });
+
   test('room around the fish never leaves the photo', () {
     final r = withRoom(const ui.Rect.fromLTRB(0, 0.2, 1, 0.6), room: 0.1);
     expect(r.left, 0);

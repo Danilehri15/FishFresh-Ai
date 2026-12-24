@@ -13,7 +13,8 @@ import 'fish_finder.dart';
 /// A photo taken with the camera and cropped.
 class CapturedPhoto {
   final Uint8List original; // before cropping, so the user can crop again
-  final Uint8List cropped;
+  final Uint8List cropped; // what the user sees
+  final Uint8List? forScan; // the same fish with more room, for the scan
   final String name;
   final bool auto; // the app found the fish and took the photo by itself
   const CapturedPhoto(
@@ -21,6 +22,7 @@ class CapturedPhoto {
     this.cropped,
     this.name, {
     this.auto = false,
+    this.forScan,
   });
 }
 
@@ -299,11 +301,11 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       final found = await finder.inPhoto(bytes);
       if (!mounted) return;
       if (found != null) {
-        final cropped = await cutOut(bytes, scanPart(found));
+        final (shown, forScan) = await fishPhotos(bytes, found);
         if (!mounted) return;
-        Navigator.of(
-          context,
-        ).pop(CapturedPhoto(bytes, cropped, file.name, auto: true));
+        Navigator.of(context).pop(
+          CapturedPhoto(bytes, shown, file.name, auto: true, forScan: forScan),
+        );
         return;
       }
       // The camera moved away just then: keep looking.
@@ -346,7 +348,7 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       Rect? start; // the crop screen starts with the fish selected
       try {
         final found = await _finder?.inPhoto(bytes);
-        if (found != null) start = scanPart(found);
+        if (found != null) start = roomyPart(found);
       } catch (_) {}
       if (!mounted) return;
       final cropped = await openCropper(
