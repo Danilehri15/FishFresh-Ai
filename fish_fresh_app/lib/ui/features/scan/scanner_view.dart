@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +11,8 @@ import 'fish_scan_overlay.dart';
 import 'result_view.dart';
 import '../../core/camera_capture_view.dart';
 import '../../core/crop_loader.dart';
+import '../../core/fish_border.dart';
+import '../../core/fish_finder.dart';
 import '../../core/top_toast.dart';
 
 class ScannerView extends StatefulWidget {
@@ -20,22 +23,59 @@ class ScannerView extends StatefulWidget {
   State<ScannerView> createState() => _ScannerViewState();
 }
 
-class _ScannerViewState extends State<ScannerView> {
+class _ScannerViewState extends State<ScannerView>
+    with SingleTickerProviderStateMixin {
   final ImagePicker _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
   Uint8List? _originalBytes; // before cropping, so the user can crop again
   String _selectedFileName = '';
+
+  /// The fish the app found in a picked photo: its border is shown for a
+  /// moment, then the scan starts by itself.
+  FoundFish? _found;
+  bool _finding = false;
+  late final AnimationController _wait =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1900),
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed) _scanFound();
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    FishFinder.load(); // ready by the time a photo is picked
+  }
+
+  @override
+  void dispose() {
+    _wait.dispose();
+    super.dispose();
+  }
+
+  void _forgetFound() {
+    _wait.reset();
+    _found = null;
+  }
+
   Future<void> _pickImage(ImageSource source) async {
     try {
-      if (source == ImageSource.camera) {
-        // Our own camera: goes straight to the crop screen.
-        final photo = await takePhotoAndCrop(context, title: 'Crop fish photo');
+      setState(_forgetFound);
+      if (source == ImageSource.camera && !kIsWeb) {
+        // Our own camera: finds the fish by itself, or opens the crop screen.
+        final photo = await takePhotoAndCrop(
+          context,
+          title: 'Crop fish photo',
+          findFish: true,
+        );
         if (photo == null || !mounted) return;
         setState(() {
           _originalBytes = photo.original;
           _selectedImageBytes = photo.cropped;
           _selectedFileName = photo.name;
         });
+        if (photo.auto) await _runScan();
         return;
       }
       final XFile? file = await _picker.pickImage(
@@ -47,6 +87,26 @@ class _ScannerViewState extends State<ScannerView> {
       if (file != null) {
         final bytes = await file.readAsBytes();
         if (!mounted) return;
+        setState(() {
+          _finding = true;
+          _originalBytes = bytes;
+          _selectedImageBytes = bytes;
+          _selectedFileName = file.name;
+        });
+        FoundFish? found;
+        try {
+          found = await (await FishFinder.load())?.inPhoto(bytes);
+        } catch (_) {}
+        if (!mounted || _originalBytes != bytes) return;
+        setState(() {
+          _finding = false;
+          _found = found;
+        });
+        if (found != null) {
+          _wait.forward(from: 0);
+          return;
+        }
+        // No fish found by itself: the user shows where it is.
         final cropped = await openCropper(context, bytes, title: 'Crop fish photo');
         if (cropped == null || !mounted) return; // closed the crop screen
         setState(() {
@@ -57,6 +117,7 @@ class _ScannerViewState extends State<ScannerView> {
       }
     } catch (e) {
       if (!mounted) return;
+      setState(() => _finding = false);
       showTopToast(context, 'Could not open the photo: $e', kind: ToastKind.error);
     }
   }
@@ -64,8 +125,36 @@ class _ScannerViewState extends State<ScannerView> {
   Future<void> _recrop() async {
     final original = _originalBytes;
     if (original == null) return;
-    final cropped = await openCropper(context, original, title: 'Crop fish photo');
-    if (cropped != null && mounted) setState(() => _selectedImageBytes = cropped);
+    _wait.stop(); // the user takes over
+    final found = _found;
+    final cropped = await openCropper(
+      context,
+      original,
+      title: 'Crop fish photo',
+      start: found == null ? null : scanPart(found),
+    );
+    if (cropped != null && mounted) {
+      setState(() {
+        _selectedImageBytes = cropped;
+        _forgetFound();
+      });
+    }
+  }
+
+  /// Cuts out the fish that was found and scans it.
+  Future<void> _scanFound() async {
+    final found = _found, original = _originalBytes;
+    if (found == null || original == null) return;
+    var fish = original;
+    try {
+      fish = await cutOut(original, scanPart(found));
+    } catch (_) {} // then the whole photo is scanned
+    if (!mounted || _originalBytes != original) return;
+    setState(() {
+      _selectedImageBytes = fish;
+      _forgetFound();
+    });
+    await _runScan();
   }
 
   Future<void> _runScan() async {
@@ -122,12 +211,37 @@ class _ScannerViewState extends State<ScannerView> {
                         fit: StackFit.expand,
                         children: [...previous, ?current],
                       ),
-                      child: hasPhoto ? _preview(scanning) : _emptyFrame(),
+                      child: _found != null
+                          ? _foundPreview(_found!)
+                          : hasPhoto
+                          ? _preview(scanning)
+                          : _emptyFrame(),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (hasPhoto) ...[
+                if (_found != null) ...[
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      _wait.stop();
+                      _scanFound();
+                    },
+                    icon: const Icon(Icons.auto_awesome_rounded),
+                    label: const Text('Scan now'),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: _recrop,
+                    icon: const Icon(Icons.crop_rounded, size: 20),
+                    label: const Text('Crop myself'),
+                  ),
+                ] else if (_finding) ...[
+                  ElevatedButton.icon(
+                    onPressed: null,
+                    icon: const Icon(Icons.center_focus_strong_rounded),
+                    label: const Text('Looking for the fish…'),
+                  ),
+                ] else if (hasPhoto) ...[
                   ElevatedButton.icon(
                     onPressed: scanning ? null : _runScan,
                     icon: const Icon(Icons.auto_awesome_rounded),
@@ -235,6 +349,41 @@ class _ScannerViewState extends State<ScannerView> {
     ),
   );
 
+  /// The whole photo with the border around the fish.
+  Widget _foundPreview(FoundFish found) {
+    final bytes = _originalBytes!;
+    return Stack(
+      key: ObjectKey(found),
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Image.memory(bytes, fit: BoxFit.cover),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
+        Center(
+          child: AspectRatio(
+            aspectRatio: found.ratio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.memory(bytes, fit: BoxFit.fill),
+                AnimatedBuilder(
+                  animation: _wait,
+                  builder: (_, _) => FishBorder(
+                    box: withRoom(found.box, room: 0.03),
+                    progress: _wait.value,
+                    label: 'Fish found',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _preview(bool scanning) {
     final bytes = _selectedImageBytes!;
     return Stack(
@@ -251,7 +400,7 @@ class _ScannerViewState extends State<ScannerView> {
         Image.memory(bytes, fit: BoxFit.contain),
         if (scanning)
           const FishScanOverlay()
-        else ...[
+        else if (!_finding) ...[
           Positioned(
             top: 12,
             left: 12,

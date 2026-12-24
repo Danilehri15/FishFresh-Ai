@@ -1,0 +1,168 @@
+// The fish finder: finds the fish in a photo and in a camera picture, on the
+// device itself.
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fish_fresh_app/ui/core/fish_finder.dart';
+
+Uint8List _file(String p) => File(p).readAsBytesSync();
+
+/// A camera picture (YUV) of a photo, lying on its side like the sensor's.
+Future<(Uint8List, Uint8List, Uint8List, int, int)> _asCamera(
+  Uint8List bytes,
+) async {
+  final photo = await decodePhoto(bytes);
+  final w = photo.width & ~1, h = photo.height & ~1;
+  final px = (await photo.toByteData())!.buffer.asUint8List();
+  // upright (a, b) sits at (b, h-1-a) reversed: the sensor picture is h x w
+  final cw = h, ch = w;
+  final y = Uint8List(cw * ch);
+  final u = Uint8List((cw ~/ 2) * (ch ~/ 2));
+  final v = Uint8List((cw ~/ 2) * (ch ~/ 2));
+  for (var cy = 0; cy < ch; cy++) {
+    for (var cx = 0; cx < cw; cx++) {
+      final i = (cx * photo.width + (w - 1 - cy)) * 4;
+      final r = px[i], g = px[i + 1], b = px[i + 2];
+      y[cy * cw + cx] = (0.299 * r + 0.587 * g + 0.114 * b).round();
+      if (cx.isEven && cy.isEven) {
+        final k = (cy ~/ 2) * (cw ~/ 2) + cx ~/ 2;
+        u[k] = (128 - 0.168736 * r - 0.331264 * g + 0.5 * b).round().clamp(
+          0,
+          255,
+        );
+        v[k] = (128 + 0.5 * r - 0.418688 * g - 0.081312 * b).round().clamp(
+          0,
+          255,
+        );
+      }
+    }
+  }
+  return (y, u, v, cw, ch);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('an unsure or tiny answer is no fish', () {
+    expect(fishFrom([0.2, 0.1, 0.1, 0.9, 0.9]), isNull);
+    expect(fishFrom([0.9, 0.5, 0.5, 0.52, 0.9]), isNull);
+    expect(fishFrom([0.9, -0.1, 0.2, 1.1, 0.8])!.box.right, 1.0);
+  });
+
+  test('room around the fish never leaves the photo', () {
+    final r = withRoom(const ui.Rect.fromLTRB(0, 0.2, 1, 0.6), room: 0.1);
+    expect(r.left, 0);
+    expect(r.right, 1);
+    expect(r.top, closeTo(0.16, 1e-9));
+  });
+
+  test('the scanned part holds the fish and is never a thin strip', () {
+    // A long thin fish at the edge of a wide photo.
+    const fish = FoundFish(
+      0.9,
+      ui.Rect.fromLTRB(0, 0.45, 0.6, 0.55),
+      ratio: 1.5,
+    );
+    final p = scanPart(fish);
+    expect(p.left, 0);
+    expect(p.right, greaterThanOrEqualTo(0.6));
+    expect(p.top, lessThan(0.45));
+    expect(p.bottom, inInclusiveRange(0.55, 1.0));
+    expect(p.height / (p.width * 1.5), closeTo(0.8, 0.01));
+    // A fish that fills the photo: the whole photo.
+    final all = scanPart(
+      const FoundFish(0.9, ui.Rect.fromLTRB(0, 0, 1, 1), ratio: 0.75),
+    );
+    expect(all, const ui.Rect.fromLTRB(0, 0, 1, 1));
+  });
+
+  test('overlap', () {
+    const a = ui.Rect.fromLTRB(0, 0, 0.5, 0.5);
+    expect(overlap(a, a), closeTo(1, 1e-9));
+    expect(overlap(a, const ui.Rect.fromLTRB(0.6, 0.6, 1, 1)), 0);
+  });
+
+  test('a camera picture lying on its side is turned upright', () {
+    // 4 x 2 sensor picture, bright only in its first column. Turned a
+    // quarter clockwise, that column becomes the top row.
+    final y = Uint8List.fromList([250, 0, 0, 0, 250, 0, 0, 0]);
+    final uv = Uint8List.fromList([128, 128]);
+    final out = rgbFromYuv(
+      width: 4,
+      height: 2,
+      y: y,
+      u: uv,
+      v: uv,
+      yRow: 4,
+      uvRow: 2,
+      uvStep: 1,
+      turn: 90,
+      side: 4,
+    );
+    double at(int row, int col) => out[(row * 4 + col) * 3];
+    expect(at(0, 0), 250);
+    expect(at(0, 3), 250);
+    expect(at(1, 0), 0);
+    expect(at(3, 3), 0);
+  });
+
+  testWidgets('finds and cuts out the fish in photos of our fish', (t) async {
+    await t.runAsync(() async {
+      final finder = await FishFinder.load();
+      expect(finder, isNotNull, reason: 'the finder must load');
+      var found = 0;
+      final photos = Directory(
+        'assets/species',
+      ).listSync().whereType<File>().toList();
+      for (final f in photos) {
+        final fish = await finder!.inPhoto(f.readAsBytesSync());
+        if (fish != null) found++;
+      }
+      expect(found, greaterThanOrEqualTo(photos.length - 1));
+
+      final bytes = photos.first.readAsBytesSync();
+      final fish = (await finder!.inPhoto(bytes))!;
+      final cut = await decodePhoto(await cutOut(bytes, scanPart(fish)));
+      final whole = await decodePhoto(bytes);
+      expect(cut.width, lessThanOrEqualTo(whole.width));
+      expect(cut.width, greaterThan(whole.width * 0.2));
+    });
+  });
+
+  testWidgets('sees the same fish through the camera', (t) async {
+    await t.runAsync(() async {
+      final finder = (await FishFinder.load())!;
+      final f = Directory('assets/species').listSync().whereType<File>().first;
+      final bytes = _file(f.path);
+      final photo = (await finder.inPhoto(bytes))!;
+      final (y, u, v, w, h) = await _asCamera(bytes);
+      final live = await finder.inPixels(
+        rgbFromYuv(
+          width: w,
+          height: h,
+          y: y,
+          u: u,
+          v: v,
+          yRow: w,
+          uvRow: w ~/ 2,
+          uvStep: 1,
+          turn: 90,
+        ),
+      );
+      expect(live, isNotNull);
+      expect(overlap(live!.box, photo.box), greaterThan(0.7));
+    });
+  });
+
+  testWidgets('no border on an empty picture', (t) async {
+    await t.runAsync(() async {
+      final finder = (await FishFinder.load())!;
+      final grey = Float32List(FishFinder.side * FishFinder.side * 3)
+        ..fillRange(0, FishFinder.side * FishFinder.side * 3, 120);
+      expect(await finder.inPixels(grey), isNull);
+    });
+  });
+}

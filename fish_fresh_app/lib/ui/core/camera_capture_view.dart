@@ -3,26 +3,38 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:image_picker/image_picker.dart';
 
 import 'crop_loader.dart';
+import 'fish_border.dart';
+import 'fish_finder.dart';
 
 /// A photo taken with the camera and cropped.
 class CapturedPhoto {
   final Uint8List original; // before cropping, so the user can crop again
   final Uint8List cropped;
   final String name;
-  const CapturedPhoto(this.original, this.cropped, this.name);
+  final bool auto; // the app found the fish and took the photo by itself
+  const CapturedPhoto(
+    this.original,
+    this.cropped,
+    this.name, {
+    this.auto = false,
+  });
 }
 
 /// Takes a photo with the app's own camera screen and goes straight to the
 /// crop screen, without the phone camera's ✗ / ✓ review step. Closing the
 /// crop screen goes back to the camera to take the photo again.
 /// Returns null if the user closed the camera.
+/// With [findFish] a border is drawn around the fish, and the photo is taken
+/// and cropped by itself once the camera is held still on it.
 Future<CapturedPhoto?> takePhotoAndCrop(
   BuildContext context, {
   String title = 'Crop photo',
   bool idCard = false,
+  bool findFish = false,
 }) async {
   if (kIsWeb) {
     // In a browser the camera is opened by the browser itself.
@@ -41,7 +53,11 @@ Future<CapturedPhoto?> takePhotoAndCrop(
   return Navigator.of(context).push<CapturedPhoto>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CameraCaptureView(title: title, idCard: idCard),
+      builder: (_) => CameraCaptureView(
+        title: title,
+        idCard: idCard,
+        findFish: findFish,
+      ),
     ),
   );
 }
@@ -49,7 +65,13 @@ Future<CapturedPhoto?> takePhotoAndCrop(
 class CameraCaptureView extends StatefulWidget {
   final String title;
   final bool idCard;
-  const CameraCaptureView({super.key, required this.title, this.idCard = false});
+  final bool findFish;
+  const CameraCaptureView({
+    super.key,
+    required this.title,
+    this.idCard = false,
+    this.findFish = false,
+  });
 
   @override
   State<CameraCaptureView> createState() => _CameraCaptureViewState();
@@ -64,11 +86,29 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
   bool _busy = false;
   bool _released = false; // camera let go while the app was in the background
 
+  // Finding the fish by itself.
+  static const _holdFor = Duration(milliseconds: 1100);
+  FishFinder? _finder;
+  bool _auto = true;
+  bool _looking = false; // one camera picture is being looked at
+  DateTime _lastLook = DateTime(0);
+  DateTime? _stillSince; // the fish has been in the same place since
+  Rect? _fish;
+  int _missed = 0;
+  double _held = 0; // 0 to 1: how long the camera was held still
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _start();
+    if (widget.findFish) {
+      FishFinder.load().then((f) {
+        if (!mounted || f == null) return;
+        setState(() => _finder = f);
+        _look();
+      });
+    }
   }
 
   @override
@@ -87,6 +127,7 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
     if (state == AppLifecycleState.inactive && c != null) {
       _controller = null;
       _released = true;
+      _forget();
       c.dispose();
       if (mounted) setState(() {});
     } else if (state == AppLifecycleState.resumed && _released) {
@@ -115,13 +156,16 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
   Future<void> _open() async {
     final old = _controller;
     _controller = null;
+    _forget();
     if (mounted) setState(() {});
     await old?.dispose();
     final c = CameraController(
       _cameras[_index],
       ResolutionPreset.high,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.jpeg,
+      imageFormatGroup: widget.findFish
+          ? ImageFormatGroup.yuv420
+          : ImageFormatGroup.jpeg,
     );
     try {
       await c.initialize();
@@ -139,6 +183,148 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       _controller = c;
       _error = null;
     });
+    _look();
+  }
+
+  void _forget() {
+    _fish = null;
+    _stillSince = null;
+    _held = 0;
+    _missed = 0;
+  }
+
+  /// Starts looking for the fish in the live camera pictures.
+  Future<void> _look() async {
+    final c = _controller;
+    if (!_auto ||
+        _finder == null ||
+        _busy ||
+        c == null ||
+        !c.value.isInitialized ||
+        c.value.isStreamingImages) {
+      return;
+    }
+    try {
+      await c.startImageStream(_onFrame);
+    } catch (e) {
+      // This phone cannot do it: the photo button still works.
+      debugPrint('No live pictures: $e');
+      if (mounted) setState(() => _finder = null);
+    }
+  }
+
+  Future<void> _stopLooking() async {
+    final c = _controller;
+    if (c == null || !c.value.isStreamingImages) return;
+    try {
+      await c.stopImageStream();
+    } catch (_) {}
+  }
+
+  /// How far the camera's picture must be turned to stand upright.
+  int _turn(CameraController c) {
+    final phone = switch (c.value.deviceOrientation) {
+      DeviceOrientation.portraitUp => 0,
+      DeviceOrientation.landscapeLeft => 90,
+      DeviceOrientation.portraitDown => 180,
+      DeviceOrientation.landscapeRight => 270,
+    };
+    final sensor = c.description.sensorOrientation;
+    return c.description.lensDirection == CameraLensDirection.front
+        ? (sensor + phone) % 360
+        : (sensor - phone + 360) % 360;
+  }
+
+  Future<void> _onFrame(CameraImage frame) async {
+    final c = _controller, finder = _finder;
+    final now = DateTime.now();
+    if (_looking ||
+        _busy ||
+        !_auto ||
+        c == null ||
+        finder == null ||
+        now.difference(_lastLook).inMilliseconds < 130) {
+      return;
+    }
+    _looking = true;
+    _lastLook = now;
+    try {
+      final found = await finder.inCamera(frame, _turn(c));
+      if (!mounted || _busy || !_auto || c != _controller) return;
+      var box = found?.box;
+      if (box != null &&
+          c.description.lensDirection == CameraLensDirection.front) {
+        // The selfie preview is shown as in a mirror.
+        box = Rect.fromLTRB(1 - box.right, box.top, 1 - box.left, box.bottom);
+      }
+      _track(box);
+    } catch (e) {
+      debugPrint('Could not look for the fish: $e');
+    } finally {
+      _looking = false;
+    }
+  }
+
+  void _track(Rect? box) {
+    if (box == null) {
+      // One missed picture is no reason to let the border jump away.
+      if (++_missed >= 3 && _fish != null) setState(_forget);
+      return;
+    }
+    _missed = 0;
+    final now = DateTime.now();
+    final last = _fish;
+    if (last == null || overlap(last, box) < 0.6) _stillSince = now;
+    setState(() {
+      _fish = last == null || overlap(last, box) < 0.6
+          ? box
+          : Rect.lerp(last, box, 0.6);
+      _held =
+          (now.difference(_stillSince!).inMilliseconds /
+                  _holdFor.inMilliseconds)
+              .clamp(0.0, 1.0);
+    });
+    if (_held >= 1) _captureFish();
+  }
+
+  /// Takes the photo by itself and cuts the fish out of it.
+  Future<void> _captureFish() async {
+    final c = _controller, finder = _finder;
+    if (c == null || finder == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await _stopLooking();
+      final file = await c.takePicture();
+      final bytes = await file.readAsBytes();
+      final found = await finder.inPhoto(bytes);
+      if (!mounted) return;
+      if (found != null) {
+        final cropped = await cutOut(bytes, scanPart(found));
+        if (!mounted) return;
+        Navigator.of(
+          context,
+        ).pop(CapturedPhoto(bytes, cropped, file.name, auto: true));
+        return;
+      }
+      // The camera moved away just then: keep looking.
+    } catch (e) {
+      debugPrint('Could not take the photo by itself: $e');
+      _auto = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _forget();
+    });
+    _look();
+  }
+
+  void _toggleAuto() {
+    setState(() {
+      _auto = !_auto;
+      _forget();
+    });
+    _auto ? _look() : _stopLooking();
   }
 
   String _message(Object e) {
@@ -154,14 +340,21 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
     if (c == null || !c.value.isInitialized || _busy) return;
     setState(() => _busy = true);
     try {
+      await _stopLooking();
       final file = await c.takePicture();
       final bytes = await file.readAsBytes();
+      Rect? start; // the crop screen starts with the fish selected
+      try {
+        final found = await _finder?.inPhoto(bytes);
+        if (found != null) start = scanPart(found);
+      } catch (_) {}
       if (!mounted) return;
       final cropped = await openCropper(
         context,
         bytes,
         title: widget.title,
         idCard: widget.idCard,
+        start: start,
       );
       if (!mounted) return;
       if (cropped != null) {
@@ -176,7 +369,12 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
         );
       }
     }
-    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _forget();
+    });
+    _look();
   }
 
   void _switchCamera() {
@@ -193,13 +391,27 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28),
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                const Spacer(),
+                if (_finder != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: _AutoSwitch(
+                      on: _auto,
+                      onTap: _busy ? null : _toggleAuto,
+                    ),
+                  ),
+              ],
             ),
             Expanded(
               child: Center(
@@ -214,9 +426,33 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
                       )
                     : c == null || !c.value.isInitialized
                         ? const CircularProgressIndicator(color: Colors.white)
-                        : CameraPreview(c),
+                        : CameraPreview(
+                            c,
+                            child: _fish == null
+                                ? null
+                                : FishBorder(
+                                    box: _fish!,
+                                    progress: _busy ? 1 : _held,
+                                    label: _busy ? 'Got it!' : 'Hold still',
+                                  ),
+                          ),
               ),
             ),
+            if (_finder != null && _error == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  _auto
+                      ? 'Point at one fish. It scans by itself.'
+                      : 'Take a photo, then crop it yourself.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
               child: Row(
@@ -246,6 +482,50 @@ class _CameraCaptureViewState extends State<CameraCaptureView>
       ),
     );
   }
+}
+
+/// "Auto" on: the app takes the photo by itself. Off: only the button does.
+class _AutoSwitch extends StatelessWidget {
+  final bool on;
+  final VoidCallback? onTap;
+  const _AutoSwitch({required this.on, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    toggled: on,
+    label: 'Scan by itself',
+    excludeSemantics: true,
+    child: GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xFF2EE6B8) : Colors.white24,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              on ? Icons.center_focus_strong_rounded : Icons.crop_rounded,
+              size: 18,
+              color: on ? const Color(0xFF04231C) : Colors.white,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              on ? 'Auto' : 'Manual',
+              style: TextStyle(
+                color: on ? const Color(0xFF04231C) : Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _ShutterButton extends StatelessWidget {

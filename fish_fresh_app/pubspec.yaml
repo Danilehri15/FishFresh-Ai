@@ -45,6 +45,8 @@ dependencies:
   url_launcher: ^6.3.3
   crop_your_image: ^2.0.1
   camera: ^0.12.2
+  flutter_litert: 4.5.0
+  image: 4.3.0
 
 dev_dependencies:
   flutter_test:
@@ -56,6 +58,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
+  camera_platform_interface: ^2.15.0
+  image_picker_platform_interface: ^2.11.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -72,6 +76,7 @@ flutter:
     - assets/branding/app_logo.png
     - assets/branding/hero_fish.png
     - assets/species/
+    - assets/models/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

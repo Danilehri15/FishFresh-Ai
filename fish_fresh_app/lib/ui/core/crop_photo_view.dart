@@ -37,11 +37,17 @@ Future<Uint8List?> cropPhoto(
   Uint8List bytes, {
   String title = 'Crop photo',
   List<CropShape> shapes = CropShape.photo,
+  Rect? start,
 }) {
   return Navigator.of(context).push<Uint8List>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CropPhotoView(bytes: bytes, title: title, shapes: shapes),
+      builder: (_) => CropPhotoView(
+        bytes: bytes,
+        title: title,
+        shapes: shapes,
+        start: start,
+      ),
     ),
   );
 }
@@ -50,12 +56,14 @@ class CropPhotoView extends StatefulWidget {
   final Uint8List bytes;
   final String title;
   final List<CropShape> shapes;
+  final Rect? start; // selected at first, 0 to 1 over the photo
 
   const CropPhotoView({
     super.key,
     required this.bytes,
     required this.title,
     required this.shapes,
+    this.start,
   });
 
   @override
@@ -94,8 +102,9 @@ class _CropPhotoViewState extends State<CropPhotoView> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(widget.title),
+        // The theme's own title and icon colours are dark in light mode.
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text(widget.title, style: const TextStyle(color: Colors.white)),
         leading: IconButton(
           tooltip: 'Cancel',
           icon: const Icon(Icons.close),
@@ -112,12 +121,21 @@ class _CropPhotoViewState extends State<CropPhotoView> {
                   image: widget.bytes,
                   controller: _controller,
                   aspectRatio: _shape.ratio,
-                  // start with the whole photo selected
-                  initialRectBuilder: InitialRectBuilder.withBuilder(
-                    (viewport, image) => _shape.ratio == null
-                        ? image
-                        : _fit(image, _shape.ratio!),
-                  ),
+                  // start with the fish selected, or else the whole photo
+                  initialRectBuilder: InitialRectBuilder.withBuilder((
+                    viewport,
+                    image,
+                  ) {
+                    final s = widget.start;
+                    if (_shape.ratio != null) return _fit(image, _shape.ratio!);
+                    if (s == null) return image;
+                    return Rect.fromLTRB(
+                      image.left + s.left * image.width,
+                      image.top + s.top * image.height,
+                      image.left + s.right * image.width,
+                      image.top + s.bottom * image.height,
+                    );
+                  }),
                   baseColor: Colors.black,
                   maskColor: Colors.black.withValues(alpha: 0.6),
                   onStatusChanged: (s) => setState(() => _status = s),
