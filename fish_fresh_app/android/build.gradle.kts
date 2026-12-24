@@ -15,6 +15,16 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Packages with native code are built with the same NDK as the app. Otherwise
+// Android asks for a second one (about 1 GB).
+subprojects {
+    plugins.withId("com.android.library") {
+        val app = rootProject.project(":app").extensions.getByName("android")
+        val own = extensions.getByName("android")
+        (own as com.android.build.gradle.BaseExtension).ndkVersion =
+            (app as com.android.build.gradle.BaseExtension).ndkVersion
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
