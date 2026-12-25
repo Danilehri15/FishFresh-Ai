@@ -314,6 +314,11 @@ class MarketAdminStats {
 /// Species the marketplace accepts (same ids as the AI model) plus "other".
 const marketSpecies = <String, String>{
   'rohu': 'Rohu',
+  'catla': 'Thaila',
+  'mushka': 'Mushka',
+  'surmai': 'Surmai',
+  'palla': 'Palla',
+  'trout': 'Trout',
   'sufaid_rohu': 'Silver Barb',
   'tilapia': 'Nile Tilapia',
   'sulemani': 'Sulemani',

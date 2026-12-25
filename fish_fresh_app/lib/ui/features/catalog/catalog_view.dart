@@ -4,7 +4,7 @@ import '../../core/theme.dart';
 import '../../core/ui_kit.dart';
 import 'species_info.dart';
 
-/// The 8 species the app can recognise, as photo cards.
+/// The 13 species the app can recognise, as photo cards.
 class CatalogView extends StatelessWidget {
   const CatalogView({super.key});
 

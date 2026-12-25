@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover - local fallback
 
 # Used only when SpeciesJudge (below) is switched off or its files are missing:
 # below this top-1 confidence of the first network the fish is "unknown". That
-# network can only choose among our 8 fish, so most other fish still got a name.
+# network can only choose among 8 fish, so most other fish still got a name.
 UNKNOWN_SPECIES_THRESHOLD = float(os.getenv("SPECIES_UNKNOWN_THRESHOLD", "0.50"))
 
 # --- Non-fish gatekeeper rules (measured on 1,014 fish + 11 non-fish photos) ---
@@ -118,7 +118,19 @@ def photo_problem(photo: Image.Image) -> Optional[str]:
     return None
 
 
-HORSE_MACKEREL = 1  # its place in species_detection_labels.json
+def fish_part(box: List[float], w: int, h: int) -> Tuple[float, float, float, float]:
+    """Left, top, right, bottom (pixels) of the fish with a little room around it,
+    not longer than 1.6 : 1. Without a clear fish: the middle of the photo."""
+    sure, x0, y0, x1, y1 = box
+    if sure < 0.5 or x1 - x0 < 0.08 or y1 - y0 < 0.04:
+        return 0.09 * w, 0.09 * h, 0.91 * w, 0.91 * h
+    dx, dy = (x1 - x0) * 0.07, (y1 - y0) * 0.07
+    x0, x1 = max(0.0, x0 - dx) * w, min(1.0, x1 + dx) * w
+    y0, y1 = max(0.0, y0 - dy) * h, min(1.0, y1 + dy) * h
+    width, height = min(w, max(x1 - x0, (y1 - y0) / 1.6)), min(h, max(y1 - y0, (x1 - x0) / 1.6))
+    left = min(max(0.0, (x0 + x1 - width) / 2), w - width)
+    top = min(max(0.0, (y0 + y1 - height) / 2), h - height)
+    return left, top, left + width, top + height
 
 
 class SpeciesJudge:
@@ -126,8 +138,9 @@ class SpeciesJudge:
 
     It combines three opinions:
       1. the first species network (8 answers);
-      2. a newer network that was also trained on photos of more than 400 other
-         species and can answer "another fish" (two views of the photo);
+      2. a newer network that knows 13 fish. It was also trained on photos of about
+         1,800 other kinds of fish, so it can answer "another fish". It looks twice: at the
+         whole photo and at the fish alone;
       3. a small layer on the features the fish check already has.
     How far each opinion is trusted, for each fish, was learned on photos that
     none of them was trained on (models/species_judge.npz).
@@ -136,14 +149,16 @@ class SpeciesJudge:
     def __init__(self, folder: Path):
         self.network = TFLiteModel(folder / "species_open.tflite")
         with np.load(folder / "species_judge.npz") as z:
-            self.d = {k: z[k].astype(np.float32) for k in z.files}
+            self.labels = [str(name) for name in z["labels"]]
+            self.d = {k: z[k].astype(np.float32) for k in z.files if k != "labels"}
         self.unknown_from = float(os.getenv("SPECIES_UNKNOWN_FROM", float(self.d["unknown_from"])))
 
-    @staticmethod
-    def _signals(p: np.ndarray) -> np.ndarray:
-        """10 answers (8 fish, another fish, silver carp) -> logs of 8 fish + other."""
-        p = np.append(p[:8], p[8] + p[9])
-        other = np.clip(p[8], 1e-4, 1 - 1e-4)
+    def _signals(self, p: np.ndarray) -> np.ndarray:
+        """The network also knows families of look-alikes (other carps, mackerels,
+        shads ...). They count as another fish. Other croakers count as Mushka,
+        because shops sell many kinds under that name -> logs of our fish + other."""
+        p = p @ self.d["merge"]
+        other = np.clip(p[-1], 1e-4, 1 - 1e-4)
         return np.append(np.log(np.clip(p, 1e-4, 1)), np.log(other / (1 - other)))
 
     def _third_opinion(self, features: np.ndarray) -> np.ndarray:
@@ -151,16 +166,12 @@ class SpeciesJudge:
         hidden = np.maximum(np.einsum("nij,i->nj", self.d["w1"], x) + self.d["b1"], 0)
         return _softmax(np.einsum("nij,ni->nj", self.d["w2"], hidden) + self.d["b2"]).mean(axis=0)
 
-    def __call__(self, first: np.ndarray, whole: np.ndarray, middle: np.ndarray, features: np.ndarray) -> np.ndarray:
-        """Chance of each of our 8 fish, then the chance of another fish."""
-        second = (self.network(whole)[0][0] + self.network(middle)[0][0]) / 2
-        x = np.concatenate([self._signals(second), np.log(np.clip(first, 1e-4, 1)), [first.max()],
+    def __call__(self, first: np.ndarray, whole: np.ndarray, fish: np.ndarray, features: np.ndarray) -> np.ndarray:
+        """Chance of each of our fish (in the order of self.labels), then the chance of another fish."""
+        x = np.concatenate([self._signals(self.network(whole)[0][0]), self._signals(self.network(fish)[0][0]),
+                            np.log(np.clip(first, 1e-4, 1)), [first.max()],
                             self._signals(self._third_opinion(features))])
-        chances = _softmax((x - self.d["mix_mean"]) / self.d["mix_spread"] @ self.d["mix_w"] + self.d["mix_b"])
-        # The first network knows horse mackerel best (also a whole pile of them).
-        if first.argmax() == HORSE_MACKEREL and first.max() >= 0.90 and chances[8] < 0.97:
-            return np.append(first, 0.0)
-        return chances
+        return _softmax((x - self.d["mix_mean"]) / self.d["mix_spread"] @ self.d["mix_w"] + self.d["mix_b"])
 
     def is_drawing(self, features: np.ndarray) -> bool:
         """Drawings, cartoons and icons of a fish (learned on 1,492 of them)."""
@@ -192,19 +203,19 @@ class FreshnessJudge:
         small = photo.resize(DEFAULT_IMAGE_SIZE, Image.BILINEAR, reducing_gap=2)
         return [float(v) for v in self.finder(np.asarray(small, dtype=np.float32)[None])[0][0]]
 
-    def find(self, photo: Image.Image) -> Optional[Tuple[float, float, float, float]]:
+    def find(self, photo: Image.Image, box: Optional[List[float]] = None) -> Optional[Tuple[float, float, float, float]]:
         """Left, top, right, bottom of the fish in pixels, with a little room."""
-        sure, x0, y0, x1, y1 = self.look(photo)
+        sure, x0, y0, x1, y1 = box or self.look(photo)
         if sure < 0.5 or x1 - x0 < 0.08 or y1 - y0 < 0.04:
             return None
         w, h = photo.size
         dx, dy = (x1 - x0) * 0.08, (y1 - y0) * 0.08
         return max(0.0, x0 - dx) * w, max(0.0, y0 - dy) * h, min(1.0, x1 + dx) * w, min(1.0, y1 + dy) * h
 
-    def __call__(self, photo: Image.Image) -> float:
+    def __call__(self, photo: Image.Image, box: Optional[List[float]] = None) -> float:
         """Chance (0 to 1) that the fish is spoiled, from two looks at it: the
         whole fish and its middle. One look called more fresh fish spoiled."""
-        x0, y0, x1, y1 = self.find(photo) or (0, 0, *photo.size)
+        x0, y0, x1, y1 = self.find(photo, box) or (0, 0, *photo.size)
         dx, dy = (x1 - x0) * 0.12, (y1 - y0) * 0.12
         odds = 0.0
         for part in ((x0, y0, x1, y1), (x0 + dx, y0 + dy, x1 - dx, y1 - dy)):
@@ -279,6 +290,46 @@ SPECIES_METADATA_MAP = {
         "category": "Pelagic Marine Fish",
         "typical_market_price_pkr": 650,
         "description": "Fast-swimming pelagic marine fish with firm dark meat and distinct lateral scutes. Excellent for traditional grilling and smoking."
+    },
+    "catla": {
+        "display_name": "Thaila / Catla",
+        "local_name": "Thaila",
+        "scientific_name": "Labeo catla",
+        "category": "Freshwater Major Carp",
+        "typical_market_price_pkr": 800,
+        "description": "A big river and farm carp with a large head and large silver scales. Soft, rich meat, popular in curries and fried."
+    },
+    "mushka": {
+        "display_name": "Mushka / Croaker",
+        "local_name": "Mushka",
+        "scientific_name": "Otolithes ruber",
+        "category": "Arabian Sea Fish",
+        "typical_market_price_pkr": 1550,
+        "description": "A silver croaker from the Karachi coast; shops sell several kinds of croaker as Mushka. White, soft meat with few bones, often sold as boneless fillets."
+    },
+    "palla": {
+        "display_name": "Palla / Hilsa",
+        "local_name": "Palla",
+        "scientific_name": "Tenualosa ilisha",
+        "category": "River and Sea Shad",
+        "typical_market_price_pkr": 3800,
+        "description": "The famous fish of the River Indus in Sindh. Very rich and full of flavour, but with many fine bones."
+    },
+    "surmai": {
+        "display_name": "Surmai / King Fish",
+        "local_name": "Surmai",
+        "scientific_name": "Scomberomorus commerson",
+        "category": "Large Sea Mackerel",
+        "typical_market_price_pkr": 1800,
+        "description": "One of Pakistan's favourite sea fish: long and silver with thin dark bars. Firm slices with almost no small bones, great fried or grilled."
+    },
+    "trout": {
+        "display_name": "Trout",
+        "local_name": "Trout",
+        "scientific_name": "Oncorhynchus mykiss / Salmo trutta",
+        "category": "Cold-water River Fish",
+        "typical_market_price_pkr": 2650,
+        "description": "Cold-water fish from the rivers and farms of Swat, Kaghan and Gilgit-Baltistan (rainbow and brown trout). Spotted skin and tender, mild meat."
     }
 }
 
@@ -539,23 +590,24 @@ class AIEngine:
         is_non_fish, _, _ = self.check_gatekeeper(features, probs, float(species_preds.max()))
 
         # 3. Which fish is it, or is it another one?
+        labels = self.species_labels
         is_unknown = bool(species_preds.max() < UNKNOWN_SPECIES_THRESHOLD)
         is_drawing = False
+        box = self.freshness_judge.look(photo) if self.freshness_judge is not None and not is_non_fish else None
         if self.judge is not None and features is not None and not is_non_fish:
             try:
-                w, h = photo.size
-                middle = self._batch(photo, box=(0.09 * w, 0.09 * h, 0.91 * w, 0.91 * h))
-                chances = self.judge(species_preds, batch, middle, features)
-                other = float(chances[8])
+                fish = self._batch(photo, box=fish_part(box or [0.0] * 5, *photo.size))
+                chances = self.judge(species_preds, batch, fish, features)
+                other = float(chances[-1])
                 is_drawing = note is None and self.judge.is_drawing(features)
                 is_non_fish = is_drawing or self.judge.is_sea_animal(features, other)
                 is_unknown = other >= self.judge.unknown_from
-                species_preds = chances[:8]
+                species_preds, labels = chances[:-1], self.judge.labels
             except Exception as e:  # the first network's answer still counts
                 print(f"[Species Judge Error] {e}")
 
         top_idx = int(np.argmax(species_preds))
-        species_key = self.species_labels[top_idx]
+        species_key = labels[top_idx]
         species_conf = float(species_preds[top_idx])
         species_info = SPECIES_METADATA_MAP.get(species_key, {})
 
@@ -576,8 +628,8 @@ class AIEngine:
         top_indices = np.argsort(species_preds)[::-1][:3]
         top_species_ranking = [
             {
-                "species": self.species_labels[idx],
-                "display_name": SPECIES_METADATA_MAP.get(self.species_labels[idx], {}).get("display_name", self.species_labels[idx]),
+                "species": labels[idx],
+                "display_name": SPECIES_METADATA_MAP.get(labels[idx], {}).get("display_name", labels[idx]),
                 "confidence": round(float(species_preds[idx]) * 100, 2),
             }
             for idx in top_indices
@@ -585,7 +637,7 @@ class AIEngine:
 
         # 4. Freshness Inference
         if self.freshness_judge is not None:
-            spoiled_prob = self.freshness_judge(photo)
+            spoiled_prob = self.freshness_judge(photo, box)
         else:
             freshness_raw = float(self.freshness_model(batch)[0].reshape(-1)[0])
             spoiled_idx = self.freshness_labels.index("spoiled") if "spoiled" in self.freshness_labels else 1

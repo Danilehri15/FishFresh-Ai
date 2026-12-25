@@ -35,7 +35,7 @@ class SubscriptionService:
             "scans_used_today": used,
             "scans_remaining_today": "UNLIMITED" if unlimited else max(0, limit - used),
             "features": [
-                "Real-time Species Identification (8 Classes)",
+                "Real-time Species Identification (13 Fish)",
                 "Multi-Organ Freshness & Biological Shelf-Life",
                 "Live Market Prices Cross-Check (PKR/kg)",
                 "FishBot: answers about fish and recipes"

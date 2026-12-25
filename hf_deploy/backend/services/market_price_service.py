@@ -137,6 +137,91 @@ MARKET_DATA = [
         "fair_price_max": 750,
         "price_basis": ESTIMATE,
         "supply_status": "Moderate"
+    },
+    {
+        "species_id": "catla",
+        "display_name": "Thaila (Catla)",
+        "scientific_name": "Labeo catla",
+        "category": "Freshwater Major Carp",
+        # Native.pk 719, SeaFresh 800, Wholesome Seafood 850, Tollinton.pk Lahore 850;
+        # Karachi harbour 480 (Mahi.pk) (checked 25 Dec 2026)
+        "karachi_harbour_pkr": 750,
+        "lahore_market_pkr": 810,
+        "islamabad_market_pkr": 860,
+        "retail_avg_pkr": 800,
+        "wholesale_avg_pkr": 600,
+        "fair_price_min": 680,
+        "fair_price_max": 920,
+        "price_basis": SHOP_SURVEY,
+        "supply_status": "High (Fish Farms)"
+    },
+    {
+        "species_id": "mushka",
+        "display_name": "Mushka (Croaker)",
+        "scientific_name": "Otolithes ruber",
+        "category": "Arabian Sea Fish",
+        # Fresh Cuts 1,000-1,500, Wholesome Seafood 1,200-1,950, Metro 1,549,
+        # Somani Evergreen 1,650 (checked 25 Dec 2026)
+        "karachi_harbour_pkr": 1450,
+        "lahore_market_pkr": 1600,
+        "islamabad_market_pkr": 1700,
+        "retail_avg_pkr": 1550,
+        "wholesale_avg_pkr": 1150,
+        "fair_price_min": 1200,
+        "fair_price_max": 1850,
+        "price_basis": SHOP_SURVEY,
+        "supply_status": "Good Catch"
+    },
+    {
+        "species_id": "palla",
+        "display_name": "Palla (Hilsa)",
+        "scientific_name": "Tenualosa ilisha",
+        "category": "River and Sea Shad",
+        # Wholesome Seafood 3,800, Imran Seafood 5,500 (2-3 fish per kg); fish of
+        # 1 kg and more cost far more; Karachi harbour 2,000 (Mahi.pk) (checked 25 Dec 2026)
+        "karachi_harbour_pkr": 3500,
+        "lahore_market_pkr": 3900,
+        "islamabad_market_pkr": 4100,
+        "retail_avg_pkr": 3800,
+        "wholesale_avg_pkr": 2500,
+        "fair_price_min": 2500,
+        "fair_price_max": 5500,
+        "price_basis": SHOP_SURVEY,
+        "supply_status": "Rare and Seasonal"
+    },
+    {
+        "species_id": "surmai",
+        "display_name": "Surmai (King Fish)",
+        "scientific_name": "Scomberomorus commerson",
+        "category": "Large Sea Mackerel",
+        # FreshFish.pk 1,185-1,757, Wholesome Seafood 1,730, FishMart Karachi 2,050;
+        # Karachi harbour 1,700 (Mahi.pk) (checked 25 Dec 2026)
+        "karachi_harbour_pkr": 1700,
+        "lahore_market_pkr": 1850,
+        "islamabad_market_pkr": 1950,
+        "retail_avg_pkr": 1800,
+        "wholesale_avg_pkr": 1500,
+        "fair_price_min": 1450,
+        "fair_price_max": 2150,
+        "price_basis": SHOP_SURVEY,
+        "supply_status": "Good Catch"
+    },
+    {
+        "species_id": "trout",
+        "display_name": "Trout",
+        "scientific_name": "Oncorhynchus mykiss / Salmo trutta",
+        "category": "Cold-water River Fish",
+        # Himalayan Trout farm 2,800 (2,200-2,500 for 5 kg and more), Naheed Karachi 1,999
+        # (checked 25 Dec 2026)
+        "karachi_harbour_pkr": 2600,
+        "lahore_market_pkr": 2700,
+        "islamabad_market_pkr": 2650,
+        "retail_avg_pkr": 2650,
+        "wholesale_avg_pkr": 2200,
+        "fair_price_min": 2100,
+        "fair_price_max": 3000,
+        "price_basis": SHOP_SURVEY,
+        "supply_status": "Fish Farms in the North"
     }
 ]
 
@@ -214,7 +299,7 @@ class MarketPriceService:
             "market_sources": [
                 f"Fish price index: Pakistan Bureau of Statistics ({idx['month_label']})"
                 if idx.get("source") == "pbs" else f"Fish price index entered by admin ({idx['month_label']})",
-                "Base prices: Pakistani fish shops, Dec 2026 (rohu, pomfret); estimates for the rest",
+                "Base prices: Pakistani fish shops, Dec 2026 (Rohu, Pomfret, Thaila, Mushka, Palla, Surmai, Trout); estimates for the rest",
             ],
             "data": data,
         }

@@ -12,6 +12,7 @@ class SpeciesInfo {
   final String scientificName;
   final String water; // where it lives
   final String about;
+  final String? photoBy; // for photos that ask for the photographer's name
 
   const SpeciesInfo(
     this.id,
@@ -19,8 +20,9 @@ class SpeciesInfo {
     this.localName,
     this.scientificName,
     this.water,
-    this.about,
-  );
+    this.about, {
+    this.photoBy,
+  });
 }
 
 const speciesCatalog = [
@@ -31,6 +33,51 @@ const speciesCatalog = [
     'Labeo rohita',
     'River',
     "Pakistan's favourite river fish. Firm and slightly sweet.",
+  ),
+  SpeciesInfo(
+    'catla',
+    'Thaila',
+    'Catla',
+    'Labeo catla',
+    'River and farms',
+    'Big head, large silver scales and soft, rich meat.',
+    photoBy: 'iNaturalist, CC0',
+  ),
+  SpeciesInfo(
+    'mushka',
+    'Mushka',
+    'Croaker',
+    'Otolithes ruber',
+    'Arabian Sea',
+    'White, soft meat with few bones. Shops sell several croakers under this name.',
+    photoBy: 'iNaturalist, CC0',
+  ),
+  SpeciesInfo(
+    'surmai',
+    'Surmai',
+    'King Fish',
+    'Scomberomorus commerson',
+    'Arabian Sea',
+    'Firm slices with almost no small bones. Great fried.',
+    photoBy: 'Navaneeth Sini George, CC BY 4.0, cropped',
+  ),
+  SpeciesInfo(
+    'palla',
+    'Palla',
+    'Hilsa',
+    'Tenualosa ilisha',
+    'Indus and sea',
+    'The famous fish of Sindh. Very tasty, with many fine bones.',
+    photoBy: 'Sagnik Dutta Roy, CC BY 4.0, cropped',
+  ),
+  SpeciesInfo(
+    'trout',
+    'Trout',
+    'Rainbow and Brown Trout',
+    'Oncorhynchus mykiss, Salmo trutta',
+    'Cold northern rivers',
+    'From Swat, Kaghan and Gilgit. Tender and mild.',
+    photoBy: 'Jenny Saito, CC BY 4.0, cropped',
   ),
   SpeciesInfo(
     'sufaid_rohu',
@@ -144,6 +191,13 @@ void showSpeciesSheet(BuildContext context, SpeciesInfo s) {
                 ),
               DetailRow('Lives in', s.water),
               DetailRow('Scientific name', s.scientificName),
+              if (s.photoBy != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Photo: ${s.photoBy}',
+                  style: TextStyle(fontSize: 11.5, color: ctx.mutedText),
+                ),
+              ],
             ],
           ),
         ),

@@ -209,7 +209,7 @@ class MaxWidth extends StatelessWidget {
   );
 }
 
-/// The 8 species: one short name everywhere, and a photo in assets/species.
+/// The 13 species: one short name everywhere, and a photo in assets/species.
 const _speciesNames = {
   'rohu': 'Rohu',
   'sufaid_rohu': 'Silver Barb',
@@ -219,6 +219,11 @@ const _speciesNames = {
   'salmon': 'Atlantic Salmon',
   'anchovy': 'European Anchovy',
   'horsemackerel': 'Horse Mackerel',
+  'catla': 'Thaila',
+  'mushka': 'Mushka',
+  'palla': 'Palla',
+  'surmai': 'Surmai',
+  'trout': 'Trout',
 };
 
 /// The app's own name for a species, else the server's name without the part

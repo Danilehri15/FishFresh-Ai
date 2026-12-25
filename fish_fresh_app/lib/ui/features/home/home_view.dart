@@ -272,7 +272,7 @@ class _NoScans extends StatelessWidget {
   );
 }
 
-/// The 8 species the app knows, as a swipeable row of photos.
+/// The 13 species the app knows, as a swipeable row of photos.
 class _SpeciesStrip extends StatelessWidget {
   const _SpeciesStrip();
 

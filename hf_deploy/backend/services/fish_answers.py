@@ -12,6 +12,11 @@ from backend.services.market_price_service import current_market_data
 
 # Words people use for our fish. The first word that is found wins.
 FISH_WORDS = {
+    "surmai": r"surmai|king ?(fish|mackerel)|seer ?fish|spanish mackerel",
+    "mushka": r"mushka|croaker",
+    "palla": r"\bpall[ao]\b|hilsa|ilish",
+    "catla": r"\btha+i?la\b|\bthela\b|\bthail+a\b|[ck]atla",
+    "trout": r"trout",
     "horsemackerel": r"horse ?mackerel|mackerel|istavrit",
     "rohu": r"rohu|rahu",
     "tilapia": r"tilapia|dayya|daya",
@@ -42,6 +47,24 @@ GRILLED = """**Tandoori pomfret** (2 whole fish)
 - Grill it, or bake it at 220°C, for 15-20 minutes. Turn it once.
 - It is ready when the meat is white and flakes easily."""
 
+TAWA_FRIED = """**Surmai tawa fry** (4 slices)
+- Wash and dry the slices.
+- Rub them with 1 tbsp ginger-garlic paste, 1 tsp red chilli, 1/2 tsp turmeric, 1 tsp salt, 1 tsp crushed coriander and 2 tbsp lemon juice. Wait 30 minutes.
+- Heat 2 tbsp oil on a tawa. Fry on medium heat, 4-5 minutes each side.
+- It is ready when the meat is white and flakes easily. Serve with lemon and onions."""
+
+PALLA_FRY = """**Sindhi Palla fry** (1 kg Palla, in slices)
+- Rub the slices with salt, turmeric and lemon. Wait 20 minutes.
+- Mix 1 tbsp ginger-garlic paste, 1 tbsp crushed coriander, 1 tsp cumin, 1 tsp red chilli and some green chillies. Press it on the fish.
+- Fry in a little oil on medium heat, 5 minutes each side, until golden.
+- Eat it slowly: Palla has many fine bones."""
+
+TROUT_FRIED = """**Pan-fried trout** (2 whole fish)
+- Clean and dry the fish. Rub salt, pepper, garlic and lemon on it, also inside.
+- Dust it with a little flour.
+- Heat 2 tbsp oil or butter. Fry it 5 minutes on each side on medium heat.
+- It is ready when the skin is crisp and the meat flakes easily."""
+
 PAN_FRIED = """**Pan-fried salmon** (2 pieces)
 - Dry the fish. Add salt, pepper and a little garlic.
 - Heat 1 tbsp oil. Cook it skin side down for 4-5 minutes on medium heat.
@@ -63,7 +86,7 @@ The government sometimes changes the dates, so check the news in May."""),
 - Take out the scales, gills and insides. Wash it and dry it well.
 - Wrap it tightly, put it in a freezer bag and press the air out.
 - Write the date on it and freeze it at -18°C.
-- Best within 6 months for rohu, tilapia and pomfret, and 2-3 months for salmon and mackerel.
+- Best within 6 months for rohu, Thaila, tilapia, Mushka and pomfret, and 2-3 months for oily fish: salmon, trout, Palla, Surmai and mackerel.
 - Thaw it in the fridge overnight."""),
     (r"spoil|rotten|\bbad\b|kharab|gone off|expired|stale|\bbaa?si\b|poison", """**Signs of a bad fish**
 - Eyes: cloudy and sunken
@@ -79,7 +102,7 @@ Do not eat such a fish. Cooking does not make it safe."""),
 - Children, pregnant women and sick people should never eat it raw."""),
     (r"pregnan|\bbab(y|ies)\b|\bkids?\b|child|mercury", """**Fish for children and in pregnancy**
 - Good choices with little mercury: salmon, tilapia and anchovy.
-- Avoid shark, swordfish, king mackerel and big tuna.
+- Avoid shark, swordfish, Surmai (king mackerel) and big tuna.
 - Cook it fully, never raw. Take out all bones for children.
 - 2-3 small meals of fish a week are fine. Ask a doctor if you are not sure."""),
     (r"smell|odou?r|stink|badbu", """**Less fish smell**
@@ -96,8 +119,8 @@ There is no scientific proof that fish and milk together harm you or cause white
 - Rinse it with cold water and dry it.
 The fish seller will also do it if you ask."""),
     (r"\bbon(e|es|y)\b|kaa?nt[ae]", """**Bones**
-- Few bones: pomfret, tilapia and salmon
-- Many small bones: rohu and milkfish (sulemani)
+- Few bones: pomfret, Surmai, Mushka, tilapia and salmon
+- Many small bones: Palla (the most), rohu, Thaila and milkfish (sulemani)
 - Anchovy bones are so soft that people eat them."""),
     (r"curry|salan|gravy|karahi", CURRY),
     (r"grill|bbq|barbe|tandoor|tikka|\bbak(e|ed|ing)\b|oven", GRILLED),
@@ -111,7 +134,7 @@ The fish seller will also do it if you ask."""),
 Not cooking it soon? Freeze it the same day."""),
     (r"health|omega|protein|nutri|vitamin|benefit|calori|faida|\bdiet", """**Why fish is good for you**
 - A lot of protein with little bad fat
-- Omega-3 for the heart and brain, most in salmon, mackerel and anchovy
+- Omega-3 for the heart and brain, most in salmon, trout, Palla, mackerel and anchovy
 - Vitamin D, vitamin B12 and iodine
 Two meals of fish a week are a good goal."""),
     (r"\bfresh|taa?za|\beyes?\b|\bgills?\b|\bbuy", """**A fresh fish has**
@@ -178,7 +201,8 @@ def own_answer(question: str, last_scan: Optional[str] = None) -> Optional[str]:
         return prices_in_words(fish)
     for words, answer in TOPICS:
         if _has(words, q):
-            return answer or {"salmon": PAN_FRIED, "pomfret": GRILLED, "horsemackerel": GRILLED}.get(fish, FRIED)
+            return answer or {"salmon": PAN_FRIED, "pomfret": GRILLED, "horsemackerel": GRILLED, "surmai": TAWA_FRIED,
+                              "palla": PALLA_FRY, "trout": TROUT_FRIED}.get(fish, FRIED)
     if _has(r"(which|what|how many|list).*(fish|species)", q) and not named:
         return "I know these fish best:\n" + "\n".join(f"- {_name(k)}" for k in SPECIES_METADATA_MAP)
     if named:

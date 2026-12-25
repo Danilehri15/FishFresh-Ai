@@ -78,7 +78,7 @@ class SpeciesData {
   final bool isUncertain;
 
   /// Confidence too low to trust the name: the fish may not be one of the
-  /// 8 species the model knows (it always has to pick one of them).
+  /// 13 species the model knows (it always has to pick one of them).
   final bool isUnknownSpecies;
   final double typicalMarketPricePkr;
   final String description;

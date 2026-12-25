@@ -126,7 +126,7 @@ def health_check():
         "status": "HEALTHY",
         "service": "Fish Fresh AI Backend API",
         "modules_active": [
-            "Module 1: Fish Species Identification (8 Classes)",
+            "Module 1: Fish Species Identification (13 Fish)",
             "Module 2: Multi-Organ Freshness & Shelf-Life Estimation",
             "Module 3: Dynamic Storage & Temperature Guidance",
             "Module 6.3: Smart Market Area Recommendations (GPS Heatmap)",
