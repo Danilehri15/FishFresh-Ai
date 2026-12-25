@@ -73,7 +73,7 @@ const speciesCatalog = [
   SpeciesInfo(
     'trout',
     'Trout',
-    'Rainbow and Brown Trout',
+    'Rainbow and Brown',
     'Oncorhynchus mykiss, Salmo trutta',
     'Cold northern rivers',
     'From Swat, Kaghan and Gilgit. Tender and mild.',
