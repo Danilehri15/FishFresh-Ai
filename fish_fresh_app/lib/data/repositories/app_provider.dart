@@ -232,8 +232,9 @@ class AppStateProvider extends ChangeNotifier {
             perm = await Geolocator.requestPermission();
           }
           if (perm == LocationPermission.denied ||
-              perm == LocationPermission.deniedForever)
+              perm == LocationPermission.deniedForever) {
             return res;
+          }
           final pos = await Geolocator.getCurrentPosition(
             timeLimit: const Duration(seconds: 5),
           );

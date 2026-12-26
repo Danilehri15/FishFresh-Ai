@@ -273,8 +273,55 @@ class _NoScans extends StatelessWidget {
 }
 
 /// The 13 species the app knows, as a swipeable row of photos.
-class _SpeciesStrip extends StatelessWidget {
+class _SpeciesStrip extends StatefulWidget {
   const _SpeciesStrip();
+
+  @override
+  State<_SpeciesStrip> createState() => _SpeciesStripState();
+}
+
+class _SpeciesStripState extends State<_SpeciesStrip> {
+  final ScrollController _scrollCtrl = ScrollController();
+  bool _canScrollLeft = false;
+  bool _canScrollRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_updateArrows);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.removeListener(_updateArrows);
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _updateArrows() {
+    if (!_scrollCtrl.hasClients || !mounted) return;
+    final pos = _scrollCtrl.position;
+    final canLeft = pos.pixels > 2;
+    final canRight = pos.pixels < pos.maxScrollExtent - 2;
+    if (canLeft != _canScrollLeft || canRight != _canScrollRight) {
+      setState(() {
+        _canScrollLeft = canLeft;
+        _canScrollRight = canRight;
+      });
+    }
+  }
+
+  void _scrollBy(double delta) {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    _scrollCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -283,16 +330,78 @@ class _SpeciesStrip extends StatelessWidget {
       const SectionTitle('Fish we know'),
       SizedBox(
         height: 112,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
+        child: Stack(
           clipBehavior: Clip.none,
-          itemCount: speciesCatalog.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 14),
-          itemBuilder: (_, i) => _SpeciesDot(speciesCatalog[i]),
+          children: [
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                _updateArrows();
+                return false;
+              },
+              child: ListView.separated(
+                controller: _scrollCtrl,
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: speciesCatalog.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (_, i) => _SpeciesDot(speciesCatalog[i]),
+              ),
+            ),
+            if (_canScrollLeft)
+              Positioned(
+                left: -6,
+                top: 21,
+                child: _ScrollArrow(
+                  icon: Icons.chevron_left_rounded,
+                  onTap: () => _scrollBy(-276),
+                ),
+              ),
+            if (_canScrollRight)
+              Positioned(
+                right: -6,
+                top: 21,
+                child: _ScrollArrow(
+                  icon: Icons.chevron_right_rounded,
+                  onTap: () => _scrollBy(276),
+                ),
+              ),
+          ],
         ),
       ),
     ],
   );
+}
+
+class _ScrollArrow extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _ScrollArrow({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: (isDark ? const Color(0xFF1A2422) : Colors.white).withValues(
+        alpha: 0.92,
+      ),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12),
+        ),
+      ),
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.25),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(icon, size: 22, color: context.textColor),
+        ),
+      ),
+    );
+  }
 }
 
 /// Its own widget, so its colours follow dark mode.
